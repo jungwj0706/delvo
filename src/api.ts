@@ -1,3 +1,4 @@
+import type { LayoutEvaluation, LayoutRules } from './features/layout/model';
 import { invoke } from '@tauri-apps/api/core';
 import type { FlowEdit, FlowLayout } from './features/flow/model';
 import type { ColorChange, ColorExport, Contrast, Destination, ExportOptions, Inspection, Themes } from './features/color/model';
@@ -45,4 +46,10 @@ export const flowApi = {
   layout: (projectId: string, revision: number) => invoke<FlowLayout>('preview_flow_layout', { projectId, revision }),
   reach: (projectId: string, id: string) => invoke<string[]>('reachable_screens', { projectId, id }),
   export: (projectId: string) => invoke<ColorExport>('export_flow', { projectId }),
+};
+
+export const layoutApi = {
+  evaluate: (rules: LayoutRules, viewport: number) => invoke<LayoutEvaluation>('evaluate_layout', { rules, viewport }),
+  save: (projectId: string, rules: LayoutRules) => invoke<Project>('save_layout', { projectId, rules }),
+  export: (rules: LayoutRules) => invoke<ColorExport>('export_layout', { rules }),
 };

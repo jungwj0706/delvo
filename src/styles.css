@@ -385,3 +385,25 @@ input[type="color"] { padding: 0; min-height: 0; }
   .flow-toolbar .icon-button { width: 22px; }
   .flow-toolbar .toolbar-divider { margin-inline: 2px; }
 }
+
+.responsive-workbench { display: grid; grid-template-columns: minmax(305px, 33%) minmax(0, 1fr); gap: 20px; align-items: start; }
+.responsive-panel { padding: 18px; }
+.responsive-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 11px; }
+.responsive-fields .field { gap: 5px; }
+.responsive-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+.responsive-width { display: flex; align-items: center; gap: 10px; margin-block: 16px; }
+.responsive-width input[type="range"] { accent-color: var(--accent); flex: 1; min-width: 0; padding: 0; background: transparent; }
+.responsive-width input[type="number"] { width: 75px; }
+.responsive-previews { display: grid; gap: 14px; align-items: start; }
+.responsive-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.responsive-preview-frame { border: 1px solid var(--border); background: #eef1f7; border-radius: 6px; padding: 12px 0; display: grid; justify-items: center; }
+.responsive-viewport { overflow: hidden; background: white; box-shadow: 0 0 0 1px #aab7cc; border-radius: 5px; }
+.responsive-viewport-inner { height: 236px; transform-origin: left top; overflow: hidden; background: #f8f9fc; }
+.responsive-example { outline: 1px dashed #95a8ce; height: 235px; }
+.responsive-example > header { display: flex; justify-content: space-between; align-items: center; height: 47px; gap: 9px; border-bottom: 1px solid var(--border); margin-bottom: 15px; overflow: hidden; }
+.responsive-example > header span { color: var(--muted); font-size: .8em; white-space: nowrap; }
+.responsive-example-grid { display: grid; align-items: start; }
+.responsive-example-grid > article { display: grid; gap: 4px; border: 1px solid var(--border); border-radius: 6px; background: white; overflow: hidden; }
+.responsive-example-grid strong { font-size: 1.2em; white-space: nowrap; }
+.responsive-example-grid small { font-size: .8em; color: var(--muted); }
+.responsive-example-grid span { color: var(--success); font-size: .7em; }

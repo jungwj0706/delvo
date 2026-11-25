@@ -53,6 +53,7 @@ pub struct Project {
     pub activities: Vec<Activity>,
     pub colors: crate::color::ColorData,
     pub flow: crate::flow::Flow,
+    pub layout: crate::responsive::Rules,
 }
 
 impl Default for Project {
@@ -67,6 +68,7 @@ impl Default for Project {
             activities: Vec::new(),
             colors: crate::color::ColorData::default(),
             flow: crate::flow::Flow::default(),
+            layout: crate::responsive::Rules::default(),
         }
     }
 }

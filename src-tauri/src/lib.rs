@@ -2,6 +2,7 @@ mod assets;
 mod color;
 mod export;
 mod flow;
+mod responsive;
 mod workspace;
 
 use std::path::PathBuf;
@@ -342,6 +343,43 @@ async fn export_flow(app: AppHandle, project_id: Uuid) -> CommandResult<color::E
     .await
 }
 
+#[tauri::command]
+async fn evaluate_layout(
+    rules: responsive::Rules,
+    viewport: u32,
+) -> CommandResult<responsive::Evaluation> {
+    worker(move || responsive::evaluate(&rules, viewport)).await
+}
+
+#[tauri::command]
+async fn save_layout(
+    app: AppHandle,
+    project_id: Uuid,
+    rules: responsive::Rules,
+) -> CommandResult<Project> {
+    worker(move || {
+        app.state::<Workspace>()
+            .change(project_id, |_, project| {
+                rules.validate()?;
+                let activity = if rules.optimized {
+                    "최적화한 반응형 레이아웃 규칙을 저장했습니다."
+                } else {
+                    "반응형 레이아웃 규칙을 저장했습니다."
+                };
+                project.layout = rules;
+                project.record(activity);
+                Ok(())
+            })
+            .map(|(project, ())| project)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn export_layout(rules: responsive::Rules) -> CommandResult<color::Export> {
+    worker(move || responsive::export(&rules)).await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -379,6 +417,9 @@ pub fn run() {
             preview_flow_layout,
             reachable_screens,
             export_flow,
+            evaluate_layout,
+            save_layout,
+            export_layout,
         ])
         .run(tauri::generate_context!())
         .expect("DELVO 실행 실패");
