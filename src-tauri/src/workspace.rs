@@ -54,6 +54,7 @@ pub struct Project {
     pub colors: crate::color::ColorData,
     pub flow: crate::flow::Flow,
     pub layout: crate::responsive::Rules,
+    pub source: Option<crate::source::SourceLink>,
 }
 
 impl Default for Project {
@@ -69,6 +70,7 @@ impl Default for Project {
             colors: crate::color::ColorData::default(),
             flow: crate::flow::Flow::default(),
             layout: crate::responsive::Rules::default(),
+            source: None,
         }
     }
 }
@@ -153,16 +155,48 @@ impl Workspace {
         fs::create_dir_all(root.join("projects"))?;
         let registry = Connection::open(root.join("workspace.sqlite"))?;
         registry.execute_batch(
-            "CREATE TABLE IF NOT EXISTS projects (
+            "PRAGMA foreign_keys = ON;
+            CREATE TABLE IF NOT EXISTS projects (
                 id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, opened_at INTEGER NOT NULL,
                 name TEXT NOT NULL, description TEXT NOT NULL, platform TEXT NOT NULL,
                 sample INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS source_folders (
+                project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+                path TEXT NOT NULL
             );",
         )?;
         Ok(Self {
             root,
             registry: Mutex::new(registry),
         })
+    }
+
+    pub fn authorize_source(&self, id: Uuid, folder: &Path) -> Result<()> {
+        let registry = self.registry()?;
+        registry.execute(
+            "INSERT INTO source_folders (project_id, path) VALUES (?1, ?2)
+             ON CONFLICT(project_id) DO UPDATE SET path=excluded.path",
+            params![
+                id.to_string(),
+                folder
+                    .to_str()
+                    .ok_or_else(|| error("지원하지 않는 소스 폴더 경로입니다."))?
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn source_folder(&self, id: Uuid) -> Result<PathBuf> {
+        let registry = self.registry()?;
+        registry
+            .query_row(
+                "SELECT path FROM source_folders WHERE project_id=?1",
+                [id.to_string()],
+                |row| row.get::<_, String>(0).map(PathBuf::from),
+            )
+            .optional()?
+            .ok_or_else(|| error("소스 코드 폴더를 다시 선택하세요."))
     }
 
     pub fn root(&self) -> &Path {

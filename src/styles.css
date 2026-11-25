@@ -407,3 +407,17 @@ input[type="color"] { padding: 0; min-height: 0; }
 .responsive-example-grid strong { font-size: 1.2em; white-space: nowrap; }
 .responsive-example-grid small { font-size: .8em; color: var(--muted); }
 .responsive-example-grid span { color: var(--success); font-size: .7em; }
+
+.workspace-secondary { display: grid; grid-template-columns: minmax(145px, 1fr) auto minmax(145px, 1fr) auto; align-items: center; gap: 12px; padding: 14px 17px; margin-top: 20px; }
+.workspace-secondary p { font-size: 11px; margin-top: 4px; }
+.workspace-secondary > div:nth-child(3) { border-left: 1px solid var(--border); padding-left: 15px; margin-left: 5px; }
+.source-banner { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 17px; }
+.source-path { overflow-wrap: anywhere; margin-block: 5px; font-family: ui-monospace, monospace; font-size: 11px; }
+.source-badges { margin-bottom: 15px; }
+.source-table td, .source-table th { overflow-wrap: anywhere; }
+.source-table p { margin-top: 5px; font-size: 11px; font-weight: 400; }
+.source-table .button { min-height: 29px; }
+.source-diff { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.source-diff > div { display: grid; gap: 6px; padding: 12px 15px; color: var(--danger); background: #fff1f1; overflow-wrap: anywhere; }
+.source-diff > div + div { border-top: 1px solid var(--border); color: var(--success); background: #eaf6ee; }
+.source-diff span { font-size: 11px; font-weight: 650; }

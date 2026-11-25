@@ -180,6 +180,12 @@ export function Overview({ project, onSettings, navigate, assetCount }: {
     </section>
     {blank && <section className="mt-9"><h2>분석 결과 없음</h2>
       <p className="muted mt-2">색상 또는 플로우 분석을 실행하면 문제와 개선 지표를 확인할 수 있습니다.</p></section>}
+    <section className="panel workspace-secondary">
+      <div><h3>반응형 레이아웃</h3><p className="muted">{project.layout.optimized ? '제약 기반 규칙 사용 중' : '기기별 규칙과 레이아웃 지표 확인'}</p></div>
+      <Button onClick={() => navigate('layout')}>레이아웃 엔진 <ArrowRight size={13} /></Button>
+      <div><h3>디자인·코드 비교</h3><p className="muted">{project.source ? `소스 파일 ${project.source.fileCount}개 분석됨` : '로컬 소스에서 토큰과 컴포넌트 분석'}</p></div>
+      <Button onClick={() => navigate('source')}>개발 브리지 <ArrowRight size={13} /></Button>
+    </section>
     <div className="overview-bottom">
       <section><h2>최근 활동</h2>
         <ul className="activities mt-3">{project.activities.slice(0, 6).map((activity, index) =>

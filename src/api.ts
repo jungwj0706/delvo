@@ -1,3 +1,4 @@
+import type { SourceReport } from './features/source/model';
 import type { LayoutEvaluation, LayoutRules } from './features/layout/model';
 import { invoke } from '@tauri-apps/api/core';
 import type { FlowEdit, FlowLayout } from './features/flow/model';
@@ -52,4 +53,10 @@ export const layoutApi = {
   evaluate: (rules: LayoutRules, viewport: number) => invoke<LayoutEvaluation>('evaluate_layout', { rules, viewport }),
   save: (projectId: string, rules: LayoutRules) => invoke<Project>('save_layout', { projectId, rules }),
   export: (rules: LayoutRules) => invoke<ColorExport>('export_layout', { rules }),
+};
+
+export const sourceApi = {
+  scan: (projectId: string, choose: boolean, exclusions: string[]) => invoke<Project | null>('scan_source', { projectId, choose, exclusions }),
+  report: (projectId: string) => invoke<SourceReport>('source_report', { projectId }),
+  export: (projectId: string) => invoke<ColorExport>('export_source_report', { projectId }),
 };

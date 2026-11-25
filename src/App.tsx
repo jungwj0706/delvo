@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, CircleAlert, Clock3, Files as FilesIcon, Grid2X2, LayoutDashboard, PanelsTopLeft, Minus, Workflow, Palette as PaletteIcon, Settings, Square, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, CircleAlert, Code2, Clock3, Files as FilesIcon, Grid2X2, LayoutDashboard, PanelsTopLeft, Minus, Workflow, Palette as PaletteIcon, Settings, Square, X } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { api } from './api';
 import { Files } from './features/Files';
+import { DevBridge } from './features/source/DevBridge';
 import { LayoutEngine } from './features/layout/LayoutEngine';
 import { ColorEngine } from './features/color/ColorEngine';
 import { Overview, ProjectForm, ProjectList } from './features/Workspace';
@@ -13,7 +14,7 @@ import { Button, Confirm, Modal } from './ui';
 const FlowEngine = lazy(() => import('./features/flow/FlowEngine').then(module => ({ default: module.FlowEngine })));
 
 const viewTitles: Record<View, string> = {
-  overview: '개요', palette: '컬러 엔진', theme: '컬러 엔진', contrast: '컬러 엔진', flow: '플로우 엔진', files: '프로젝트 파일', layout: '레이아웃 엔진',
+  overview: '개요', palette: '컬러 엔진', theme: '컬러 엔진', contrast: '컬러 엔진', flow: '플로우 엔진', files: '프로젝트 파일', layout: '레이아웃 엔진', source: '개발 브리지',
 };
 
 export default function App() {
@@ -122,6 +123,7 @@ export default function App() {
           </div>
           <div className="nav-group">{navButton('flow', '플로우 엔진', <Workflow size={16} />)}</div>
           <div className="nav-group">{navButton('layout', '레이아웃 엔진', <PanelsTopLeft size={16} />)}</div>
+          <div className="nav-group">{navButton('source', '개발 브리지', <Code2 size={16} />)}</div>
           <div className="nav-group">{navButton('files', '프로젝트 파일', <FilesIcon size={16} />)}</div>
         </> : <>
           <button type="button" className={`nav-button ${!recent ? 'nav-active' : ''}`} aria-current={!recent ? 'page' : undefined}
@@ -146,6 +148,8 @@ export default function App() {
         view === 'flow' ? <FlowEngine key={project.id} project={project} assets={assets} update={update} updateAssets={setAssets}
           run={run} notify={notify} initialScreen={flowEntry?.screen} importOnOpen={flowEntry?.importing ?? false} busy={busy} /> :
         view === 'layout' ? <LayoutEngine key={project.id} project={project} assets={assets} update={update} updateAssets={setAssets}
+          run={run} notify={notify} /> :
+        view === 'source' ? <DevBridge key={project.id} project={project} assets={assets} update={update} updateAssets={setAssets}
           run={run} notify={notify} /> :
         view === 'files' ? <Files key={project.id} project={project} assets={assets} update={update} updateAssets={setAssets} run={run}
           notify={notify} openFlow={screen => navigate('flow', false, screen)} /> :

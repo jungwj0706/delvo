@@ -3,6 +3,7 @@ mod color;
 mod export;
 mod flow;
 mod responsive;
+mod source;
 mod workspace;
 
 use std::path::PathBuf;
@@ -380,6 +381,80 @@ async fn export_layout(rules: responsive::Rules) -> CommandResult<color::Export>
     worker(move || responsive::export(&rules)).await
 }
 
+#[tauri::command]
+async fn scan_source(
+    app: AppHandle,
+    project_id: Uuid,
+    choose: bool,
+    exclusions: Vec<String>,
+) -> CommandResult<Option<Project>> {
+    worker(move || {
+        let workspace = app.state::<Workspace>();
+        let folder = if choose {
+            let Some(folder) = app
+                .dialog()
+                .file()
+                .set_title("분석할 소스 코드 폴더 선택")
+                .blocking_pick_folder()
+            else {
+                return Ok(None);
+            };
+            path(folder)?.canonicalize()?
+        } else {
+            let folder = workspace.source_folder(project_id)?;
+            if folder.canonicalize()? != folder {
+                return Err(error(
+                    "소스 코드 경로가 변경되었습니다. 폴더를 다시 선택하세요.",
+                ));
+            }
+            folder
+        };
+        let (link, data) = source::scan(&folder, exclusions)?;
+        if choose {
+            workspace.authorize_source(project_id, &folder)?;
+        }
+        workspace
+            .change(project_id, |transaction, project| {
+                source::store(transaction, &data)?;
+                project.record(format!(
+                    "소스 코드 파일 {}개를 분석했습니다.",
+                    link.file_count
+                ));
+                project.source = Some(link);
+                Ok(())
+            })
+            .map(|(project, ())| Some(project))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn source_report(app: AppHandle, project_id: Uuid) -> CommandResult<source::Report> {
+    worker(move || {
+        app.state::<Workspace>()
+            .read(project_id, |connection, project| {
+                Ok(source::report(source::load(connection)?, &project.colors))
+            })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn export_source_report(app: AppHandle, project_id: Uuid) -> CommandResult<color::Export> {
+    worker(move || {
+        app.state::<Workspace>()
+            .read(project_id, |connection, project| {
+                let report = source::report(source::load(connection)?, &project.colors);
+                Ok(color::Export {
+                    filename: "design-code-report.json".into(),
+                    content: format!("{}\n", serde_json::to_string_pretty(&report)?),
+                    count: project.source.as_ref().map_or(0, |link| link.file_count),
+                })
+            })
+    })
+    .await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -420,6 +495,9 @@ pub fn run() {
             evaluate_layout,
             save_layout,
             export_layout,
+            scan_source,
+            source_report,
+            export_source_report,
         ])
         .run(tauri::generate_context!())
         .expect("DELVO 실행 실패");

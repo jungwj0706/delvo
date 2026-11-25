@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
+pub fn hex_value(value: &str) -> Option<String> {
+    Rgb::parse(value).ok().map(Rgb::hex)
+}
+
 pub const STEPS: [u16; 11] = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 const LIGHTNESS: [f64; 11] = [
     0.97, 0.93, 0.87, 0.79, 0.70, 0.61, 0.53, 0.45, 0.37, 0.29, 0.22,
