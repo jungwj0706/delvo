@@ -1,11 +1,12 @@
+import type { Flow } from './features/flow/model';
 import type { ColorData } from './features/color/model';
 
 export const platforms = { web: '웹', mobile: '모바일', desktop: '데스크톱', multi: '멀티 플랫폼' } as const;
 export type Platform = keyof typeof platforms;
 export type ProjectDetails = { name: string; description: string; platform: Platform; sample: boolean };
 export type Activity = { message: string; time: number };
-export type Project = ProjectDetails & { id: string; updatedAt: number; activities: Activity[]; colors: ColorData };
-export type ProjectEntry = ProjectDetails & { id: string; path: string; openedAt: number; available: boolean; tokenCount: number };
+export type Project = ProjectDetails & { id: string; updatedAt: number; activities: Activity[]; colors: ColorData; flow: Flow };
+export type ProjectEntry = ProjectDetails & { id: string; path: string; openedAt: number; available: boolean; tokenCount: number; screenCount: number };
 export type OpenProject = { project: Project; path: string };
 export type Asset = { id: string; name: string; mime: string; size: number; width: number; height: number };
 export type ImportBatch = { id: string; files: Array<{ name: string; size: number }>; truncated: boolean };

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, CircleAlert, Clock3, Files as FilesIcon, Grid2X2, LayoutDashboard, Minus, Palette as PaletteIcon, Settings, Square, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronRight, CircleAlert, Clock3, Files as FilesIcon, Grid2X2, LayoutDashboard, Minus, Workflow, Palette as PaletteIcon, Settings, Square, X } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { api } from './api';
 import { Files } from './features/Files';
@@ -8,6 +8,8 @@ import { Overview, ProjectForm, ProjectList } from './features/Workspace';
 import { platforms } from './model';
 import type { Asset, Notify, OpenProject, Project, ProjectEntry, Run, View } from './model';
 import { Button, Confirm, Modal } from './ui';
+
+const FlowEngine = lazy(() => import('./features/flow/FlowEngine').then(module => ({ default: module.FlowEngine })));
 
 const viewTitles: Record<View, string> = {
   overview: '개요', palette: '컬러 엔진', theme: '컬러 엔진', contrast: '컬러 엔진', flow: '플로우 엔진', files: '프로젝트 파일',
@@ -18,6 +20,7 @@ export default function App() {
   const [opened, setOpened] = useState<OpenProject>();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [view, setView] = useState<View>('overview');
+  const [flowEntry, setFlowEntry] = useState<{ screen?: string; importing: boolean }>();
   const [recent, setRecent] = useState(false);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<'new' | 'edit' | 'settings'>();
@@ -79,9 +82,13 @@ export default function App() {
   };
   const update = (project: Project) => setOpened(current => current?.project.id === project.id ? { ...current, project } : current);
   const project = opened?.project;
+  const navigate = (next: View, importing = false, screen?: string) => {
+    setFlowEntry(next === 'flow' ? { importing, screen } : undefined);
+    setView(next);
+  };
   const navButton = (key: View, label: string, icon?: React.ReactNode) => <button type="button"
     className={`nav-button ${!icon ? 'nav-child' : ''} ${view === key ? 'nav-active' : ''}`} aria-current={view === key ? 'page' : undefined}
-    onClick={() => setView(key)}>{icon}{label}</button>;
+    onClick={() => navigate(key)}>{icon}{label}</button>;
   const windowAction = (action: 'minimize' | 'toggleMaximize' | 'close') => void run(() => getCurrentWindow()[action]());
 
   return <div className="app-shell">
@@ -112,6 +119,7 @@ export default function App() {
             <button type="button" className="nav-button" onClick={() => setView('palette')}><PaletteIcon size={16} />컬러 엔진</button>
             {navButton('palette', '팔레트')}{navButton('theme', '테마')}{navButton('contrast', '대비 검사')}
           </div>
+          <div className="nav-group">{navButton('flow', '플로우 엔진', <Workflow size={16} />)}</div>
           <div className="nav-group">{navButton('files', '프로젝트 파일', <FilesIcon size={16} />)}</div>
         </> : <>
           <button type="button" className={`nav-button ${!recent ? 'nav-active' : ''}`} aria-current={!recent ? 'page' : undefined}
@@ -127,13 +135,18 @@ export default function App() {
       </div>
     </aside>
     <main className="workspace">
+      <Suspense fallback={<p className="page muted" role="status">작업 공간을 준비하는 중…</p>}>
       {!project ? <ProjectList projects={entries} recent={recent} loading={loading} onNew={() => setModal('new')}
         onFolder={onFolder} onOpen={id => void run(async () => load(await api.openProject(id)))}
         onDelete={setDeleteTarget} /> :
         (view === 'palette' || view === 'theme' || view === 'contrast') ? <ColorEngine key={project.id} view={view}
           navigate={setView} project={project} assets={assets} update={update} updateAssets={setAssets} run={run} notify={notify} /> :
-        view === 'files' ? <Files key={project.id} project={project} assets={assets} update={update} updateAssets={setAssets} run={run} notify={notify} /> :
-          <Overview project={project} assetCount={assets.length} onSettings={() => setModal('edit')} navigate={setView} />}
+        view === 'flow' ? <FlowEngine key={project.id} project={project} assets={assets} update={update} updateAssets={setAssets}
+          run={run} notify={notify} initialScreen={flowEntry?.screen} importOnOpen={flowEntry?.importing ?? false} busy={busy} /> :
+        view === 'files' ? <Files key={project.id} project={project} assets={assets} update={update} updateAssets={setAssets} run={run}
+          notify={notify} openFlow={screen => navigate('flow', false, screen)} /> :
+          <Overview project={project} assetCount={assets.length} onSettings={() => setModal('edit')} navigate={navigate} />}
+      </Suspense>
     </main>
     <footer className="statusbar">
       <span><i /> 로컬 저장소 연결됨</span>

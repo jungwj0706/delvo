@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FolderOpen, ImagePlus, MoreHorizontal, Plus } from 'lucide-react';
-import { api } from '../api';
+import { api, flowApi } from '../api';
 import { formatSize, imageFormat } from '../model';
 import type { Asset, ImportBatch, ProjectActions } from '../model';
 import { AssetImage, Button, Confirm, Modal, PageHead } from '../ui';
@@ -27,7 +27,7 @@ export function ImageImport({ batch, onClose, onImport, screens = false }: {
   </Modal>;
 }
 
-export function Files({ project, assets, update, updateAssets, run, notify }: ProjectActions) {
+export function Files({ project, assets, update, updateAssets, run, notify, openFlow }: ProjectActions & { openFlow: (id: string) => void }) {
   const [batch, setBatch] = useState<ImportBatch>();
   const [preview, setPreview] = useState<Asset>();
   const [remove, setRemove] = useState<Asset>();
@@ -77,10 +77,17 @@ export function Files({ project, assets, update, updateAssets, run, notify }: Pr
     })} />}
     {preview && <Modal title={preview.name} width={700}
       description={`${imageFormat(preview.mime)} · ${formatSize(preview.size)} · ${preview.width} × ${preview.height}`}
-      onClose={() => setPreview(undefined)} footer={<Button onClick={() => setPreview(undefined)}>닫기</Button>}>
+      onClose={() => setPreview(undefined)} footer={<>
+        <Button onClick={() => setPreview(undefined)}>닫기</Button>
+        <Button variant="primary" onClick={() => void run(async () => {
+          const [saved, screen] = await flowApi.openAsset(project.id, preview.id);
+          update(saved);
+          openFlow(screen);
+        })}>플로우 엔진에서 열기</Button>
+      </>}>
       <div className="asset-preview"><AssetImage asset={preview} projectId={project.id} full /></div>
     </Modal>}
-    {remove && <Confirm title="에셋을 삭제할까요?" description={`${remove.name}을(를) 프로젝트에서 삭제합니다. 원본 파일은 유지됩니다.`}
+    {remove && <Confirm title="에셋을 삭제할까요?" description={`${remove.name}을(를) 프로젝트에서 삭제합니다. 이미지를 참조하는 플로우 화면의 이미지 연결이 해제됩니다.\n가져오기 전의 원본 파일은 유지됩니다.`}
       action="에셋 삭제" onClose={() => setRemove(undefined)} onConfirm={() => run(async () => {
         update(await api.deleteAsset(project.id, remove.id));
         updateAssets(current => current.filter(asset => asset.id !== remove.id));

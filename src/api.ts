@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { FlowEdit, FlowLayout } from './features/flow/model';
 import type { ColorChange, ColorExport, Contrast, Destination, ExportOptions, Inspection, Themes } from './features/color/model';
 import type { Asset, ImportBatch, OpenProject, Project, ProjectDetails, ProjectEntry } from './model';
 
@@ -12,8 +13,8 @@ export const api = {
   workspacePath: () => invoke<string>('workspace_path'),
   assets: (projectId: string) => invoke<Asset[]>('list_assets', { projectId }),
   chooseImages: (folder = false) => invoke<ImportBatch | null>('choose_images', { folder }),
-  importImages: (projectId: string, batchId: string) =>
-    invoke<[Project, Asset[]]>('import_images', { projectId, batchId }),
+  importImages: (projectId: string, batchId: string, screens = false) =>
+    invoke<[Project, Asset[]]>('import_images', { projectId, batchId, screens }),
   readAsset: (projectId: string, id: string, thumbnail: boolean) =>
     invoke<ArrayBuffer>('read_asset', { projectId, id, thumbnail }),
   deleteAsset: (projectId: string, id: string) => invoke<Project>('delete_asset', { projectId, id }),
@@ -33,4 +34,15 @@ export const exportApi = {
   choose: (filename: string) => invoke<Destination | null>('choose_export_folder', { filename }),
   save: (destination: string, content: string, overwrite: boolean) =>
     invoke<'saved' | 'exists'>('save_export', { destination, content, overwrite }),
+};
+
+
+export const flowApi = {
+  edit: (projectId: string, revision: number, edit: FlowEdit, activity?: string) =>
+    invoke<Project>('edit_flow', { projectId, revision, edit, activity }),
+  openAsset: (projectId: string, id: string) => invoke<[Project, string]>('open_asset_in_flow', { projectId, id }),
+  analyze: (projectId: string, revision: number) => invoke<Project>('analyze_flow', { projectId, revision }),
+  layout: (projectId: string, revision: number) => invoke<FlowLayout>('preview_flow_layout', { projectId, revision }),
+  reach: (projectId: string, id: string) => invoke<string[]>('reachable_screens', { projectId, id }),
+  export: (projectId: string) => invoke<ColorExport>('export_flow', { projectId }),
 };

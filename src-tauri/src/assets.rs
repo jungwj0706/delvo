@@ -170,6 +170,7 @@ pub fn import(
     workspace: &Workspace,
     project_id: Uuid,
     paths: Vec<PathBuf>,
+    screens: bool,
 ) -> Result<(Project, Vec<Asset>)> {
     workspace.change(project_id, |transaction, project| {
         let mut imported = Vec::with_capacity(paths.len());
@@ -184,7 +185,11 @@ pub fn import(
             let asset = insert(transaction, name, &bytes)?;
             imported.push(asset);
         }
-        project.record(format!("이미지 {}개를 가져왔습니다.", imported.len()));
+        if screens {
+            project.flow.add_assets(&imported)?;
+        }
+        let target = if screens { "화면" } else { "이미지" };
+        project.record(format!("{target} {}개를 가져왔습니다.", imported.len()));
         Ok(imported)
     })
 }
@@ -261,6 +266,16 @@ pub fn delete(workspace: &Workspace, project_id: Uuid, id: Uuid) -> Result<Proje
                 |row| row.get(0),
             )?;
             transaction.execute("DELETE FROM assets WHERE id=?1", [id.to_string()])?;
+            let mut changed = false;
+            for screen in &mut project.flow.screens {
+                if screen.asset_id == Some(id) {
+                    screen.asset_id = None;
+                    changed = true;
+                }
+            }
+            if changed {
+                project.flow.invalidate();
+            }
             project.record(format!("{name} 에셋을 삭제했습니다."));
             Ok(())
         })

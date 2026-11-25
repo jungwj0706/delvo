@@ -1,4 +1,5 @@
 import { tokenCount } from './color/model';
+import { colorApi } from '../api';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, FolderOpen, MoreHorizontal, Plus, Search, SquareStack } from 'lucide-react';
 import { Badge, Button, Field, Modal, PageHead } from '../ui';
@@ -108,7 +109,7 @@ export function ProjectList({ projects, recent, loading, onNew, onFolder, onOpen
               <h3>{project.name}</h3><p className="muted line-clamp-2">{project.description || '설명 없음'}</p>
               <Badge>{platforms[project.platform]}</Badge>
               <div className="project-meta">
-                <span>{project.available ? (`색상 토큰 ${project.tokenCount}개`) : '프로젝트 파일을 찾을 수 없음'}</span>
+                <span>{project.available ? (`화면 ${project.screenCount}개 · 색상 토큰 ${project.tokenCount}개`) : '프로젝트 파일을 찾을 수 없음'}</span>
                 <span>{formatDate(project.openedAt)}에 열었음</span>
               </div>
             </div>
@@ -128,30 +129,69 @@ export function ProjectList({ projects, recent, loading, onNew, onFolder, onOpen
 export function Overview({ project, onSettings, navigate, assetCount }: {
   project: Project; onSettings: () => void; navigate: (view: View, importScreens?: boolean) => void; assetCount: number;
 }) {
+  const [contrast, setContrast] = useState(0);
+  useEffect(() => {
+    let active = true;
+    colorApi.issues(project.id).then(value => { if (active) setContrast(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [project.id, project.updatedAt]);
+  const { screens, edges, report } = project.flow;
+  const tokens = tokenCount(project.colors);
+  const blank = !tokens && !screens.length;
+  const flowIssues = (report?.unreachable.length ?? 0) + (report?.deadEnds.length ?? 0);
+  const problems = contrast + flowIssues;
   return <div className="page">
     <PageHead title="프로젝트 개요" description="디자인 시스템과 사용자 흐름을 한눈에 확인하세요."
       actions={<Button onClick={onSettings}>프로젝트 설정</Button>} />
-    <section className="panel overview-banner">
-      <div><h2 className="text-xl">{project.name}</h2><p className="muted mt-1">{project.description || '설명 없음'}</p></div>
-      <Badge>{platforms[project.platform]}</Badge><p className="muted">마지막 수정 {formatDate(project.updatedAt)}</p>
-    </section>
-    <section className="overview-cards mt-8"><h2>핵심 작업 공간</h2>
+    {blank ? <div className="overview-start"><h2>첫 분석을 준비해 보세요</h2>
+      <p className="muted mt-2">색상 토큰과 화면을 추가하면 분석 결과가 여기에 표시됩니다.</p></div> : <>
+      <section className="panel overview-banner">
+        <div><h2 className="text-xl">{project.name}</h2><p className="muted mt-1">{project.description || '설명 없음'}</p></div>
+        <Badge>{platforms[project.platform]}</Badge><p className="muted">마지막 수정 {formatDate(project.updatedAt)}</p>
+      </section>
+      <div className="overview-metrics">{([
+        ['전체 화면', screens.length], ['색상 토큰', tokens], ['화면 연결', edges.length], ['발견된 문제', problems],
+      ] as const).map(([label, value]) => <div className="panel" key={label}><span className="muted">{label}</span>
+        <strong className={label === '발견된 문제' && value ? 'metric-alert' : ''}>{value}</strong></div>)}</div>
+    </>}
+    <section className="overview-cards mt-8">
+      {!blank && <h2>핵심 작업 공간</h2>}
       <div className="engine-grid">
-      <article className="panel engine-card">
-        <h3>컬러 엔진</h3>
-        <p className="muted">{project.colors.groups.length ? `색상 토큰 ${tokenCount(project.colors)}개 · 팔레트 생성 완료` : '색상 토큰이 없습니다. 브랜드 색상부터 시작하세요.'}</p>
-        <Button variant="primary" onClick={() => navigate('palette')}>{project.colors.groups.length ? '컬러 엔진 열기' : '브랜드 색상 추가'} <ArrowRight size={14} /></Button>
-      </article>
-      <article className="panel engine-card">
-        <h3>프로젝트 파일</h3>
-        <p className="muted">{assetCount ? `등록된 에셋 ${assetCount}개` : '화면 이미지와 프로젝트 에셋을 로컬에서 관리하세요.'}</p>
-        <Button variant="primary" onClick={() => navigate('files')}>프로젝트 파일 열기 <ArrowRight size={14} /></Button>
-      </article>
+        <article className="panel engine-card">
+          <h3>컬러 엔진</h3>
+          <p className="muted">{tokens ? '일관된 색상 시스템을 만들고 검증하세요.' : '색상 토큰이 없습니다. 브랜드 색상부터 시작하세요.'}</p>
+          {!!tokens && <p>색상 토큰 {tokens}개 · 팔레트 생성 완료</p>}
+          <div className="section-line mt-2">
+            {!!contrast && <Badge tone="warning">대비 문제 {contrast}개</Badge>}
+            <Button className={tokens ? 'ml-auto' : ''} variant="primary" onClick={() => navigate('palette')}>{tokens ? '컬러 엔진 열기' : '브랜드 색상 추가'} <ArrowRight size={14} /></Button>
+          </div>
+        </article>
+        <article className="panel engine-card">
+          <h3>플로우 엔진</h3>
+          <p className="muted">{screens.length ? '화면 관계를 분석하고 사용자 흐름을 개선하세요.' : '등록된 화면이 없습니다. 화면 이미지를 가져오세요.'}</p>
+          {screens.length > 0 && <p>등록 화면 {screens.length}개 · 연결 {edges.length}개</p>}
+          <div className="section-line mt-2">
+            {flowIssues > 0 && <Badge tone="warning">검토할 문제 {flowIssues}개</Badge>}
+            <Button className={screens.length ? 'ml-auto' : ''} variant={blank ? 'primary' : 'default'}
+              onClick={() => navigate('flow', !screens.length)}>{screens.length ? '플로우 엔진 열기' : '화면 가져오기'} <ArrowRight size={14} /></Button>
+          </div>
+        </article>
       </div>
     </section>
-    <section className="mt-9"><h2>최근 활동</h2>
-      <ul className="activities mt-3">{project.activities.slice(0, 6).map((activity, index) =>
-        <li key={`${activity.time}-${index}`}><span>{activity.message}</span><time>{formatDate(activity.time)}</time></li>)}</ul>
-    </section>
+    {blank && <section className="mt-9"><h2>분석 결과 없음</h2>
+      <p className="muted mt-2">색상 또는 플로우 분석을 실행하면 문제와 개선 지표를 확인할 수 있습니다.</p></section>}
+    <div className="overview-bottom">
+      <section><h2>최근 활동</h2>
+        <ul className="activities mt-3">{project.activities.slice(0, 6).map((activity, index) =>
+          <li key={`${activity.time}-${index}`}><span>{activity.message}</span><time>{formatDate(activity.time)}</time></li>)}</ul>
+      </section>
+      <section className="panel overview-issues"><h3>검토가 필요한 문제</h3>
+        {problems === 0 && <p className="muted mt-2">{blank || !report ? '저장된 문제가 없습니다.' : '검토할 문제가 없습니다.'}</p>}
+        {contrast > 0 && <Button variant="quiet" onClick={() => navigate('theme')}>색상 대비 {contrast}개 <ArrowRight size={13} /></Button>}
+        {!!report?.unreachable.length && <Button variant="quiet" onClick={() => navigate('flow')}>도달할 수 없는 화면 {report.unreachable.length}개 <ArrowRight size={13} /></Button>}
+        {!!report?.deadEnds.length && <Button variant="quiet" onClick={() => navigate('flow')}>막다른 화면 {report.deadEnds.length}개 <ArrowRight size={13} /></Button>}
+        <Button variant="quiet" onClick={() => navigate('files')}>프로젝트 파일 {assetCount}개 <ArrowRight size={13} /></Button>
+      </section>
+    </div>
   </div>;
 }

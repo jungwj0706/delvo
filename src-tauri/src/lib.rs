@@ -1,6 +1,7 @@
 mod assets;
 mod color;
 mod export;
+mod flow;
 mod workspace;
 
 use std::path::PathBuf;
@@ -117,10 +118,11 @@ async fn import_images(
     app: AppHandle,
     project_id: Uuid,
     batch_id: Uuid,
+    screens: bool,
 ) -> CommandResult<(Project, Vec<assets::Asset>)> {
     worker(move || {
         let paths = app.state::<assets::Imports>().take(batch_id)?;
-        assets::import(&app.state::<Workspace>(), project_id, paths)
+        assets::import(&app.state::<Workspace>(), project_id, paths, screens)
     })
     .await
 }
@@ -240,6 +242,106 @@ async fn save_export(
     .await
 }
 
+#[tauri::command]
+async fn edit_flow(
+    app: AppHandle,
+    project_id: Uuid,
+    revision: u64,
+    edit: flow::Edit,
+    activity: Option<String>,
+) -> CommandResult<Project> {
+    worker(move || {
+        app.state::<Workspace>()
+            .change(project_id, |connection, project| {
+                project.flow.check_revision(revision)?;
+                project.flow.replace(connection, edit)?;
+                project.record(
+                    activity
+                        .as_deref()
+                        .filter(|text| text.chars().count() <= 180)
+                        .unwrap_or("플로우를 편집했습니다."),
+                );
+                Ok(())
+            })
+            .map(|(project, ())| project)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn open_asset_in_flow(
+    app: AppHandle,
+    project_id: Uuid,
+    id: Uuid,
+) -> CommandResult<(Project, Uuid)> {
+    worker(move || {
+        app.state::<Workspace>()
+            .change(project_id, |connection, project| {
+                let revision = project.flow.revision;
+                let screen = flow::add_existing(connection, &mut project.flow, id)?;
+                if project.flow.revision != revision {
+                    project.record("에셋을 플로우 화면으로 추가했습니다.");
+                }
+                Ok(screen)
+            })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn analyze_flow(app: AppHandle, project_id: Uuid, revision: u64) -> CommandResult<Project> {
+    worker(move || {
+        app.state::<Workspace>()
+            .change(project_id, |_, project| {
+                project.flow.check_revision(revision)?;
+                project.flow.report = Some(flow::analyze(&project.flow));
+                project.record("플로우 분석을 완료했습니다.");
+                Ok(())
+            })
+            .map(|(project, ())| project)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn preview_flow_layout(
+    app: AppHandle,
+    project_id: Uuid,
+    revision: u64,
+) -> CommandResult<flow::Layout> {
+    worker(move || {
+        app.state::<Workspace>().read(project_id, |_, project| {
+            project.flow.check_revision(revision)?;
+            Ok(flow::arrange(&project.flow))
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn reachable_screens(app: AppHandle, project_id: Uuid, id: Uuid) -> CommandResult<Vec<Uuid>> {
+    worker(move || {
+        app.state::<Workspace>().read(project_id, |_, project| {
+            Ok(flow::reach_from(&project.flow, id))
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn export_flow(app: AppHandle, project_id: Uuid) -> CommandResult<color::Export> {
+    worker(move || {
+        app.state::<Workspace>().read(project_id, |_, project| {
+            Ok(color::Export {
+                filename: "flow.json".into(),
+                content: format!("{}\n", serde_json::to_string_pretty(&project.flow)?),
+                count: project.flow.screens.len(),
+            })
+        })
+    })
+    .await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -271,6 +373,12 @@ pub fn run() {
             export_colors,
             choose_export_folder,
             save_export,
+            edit_flow,
+            open_asset_in_flow,
+            analyze_flow,
+            preview_flow_layout,
+            reachable_screens,
+            export_flow,
         ])
         .run(tauri::generate_context!())
         .expect("DELVO 실행 실패");

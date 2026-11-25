@@ -52,6 +52,7 @@ pub struct Project {
     pub sample: bool,
     pub activities: Vec<Activity>,
     pub colors: crate::color::ColorData,
+    pub flow: crate::flow::Flow,
 }
 
 impl Default for Project {
@@ -65,6 +66,7 @@ impl Default for Project {
             sample: false,
             activities: Vec::new(),
             colors: crate::color::ColorData::default(),
+            flow: crate::flow::Flow::default(),
         }
     }
 }
@@ -130,6 +132,7 @@ pub struct ProjectEntry {
     pub available: bool,
     pub sample: bool,
     pub token_count: usize,
+    pub screen_count: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -221,6 +224,9 @@ impl Workspace {
                 description: row.get(4)?,
                 platform: serde_json::from_str(&platform)?,
                 sample: row.get(6)?,
+                screen_count: project
+                    .as_ref()
+                    .map_or(0, |project| project.flow.screens.len()),
                 token_count: project
                     .as_ref()
                     .map_or(0, |project| project.colors.token_count()),
@@ -255,6 +261,7 @@ impl Workspace {
             if project.sample {
                 let images = crate::assets::seed(&connection)?;
                 project.colors = crate::color::ColorData::seed();
+                project.flow.seed(&images)?;
                 project.record(format!("샘플 이미지 {}개를 추가했습니다.", images.len()));
             }
             write_project(&connection, &project)?;
