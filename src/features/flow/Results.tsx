@@ -74,7 +74,7 @@ export function Results({ flow, select, setPath, expanded, setExpanded }: {
   </section>;
 }
 
-const metricLabels: Record<keyof Metrics, string> = { crossings: '연결선 교차', overlaps: '노드 겹침', area: '그래프 면적', length: '연결선 전체 길이', layerSpread: '레이어별 노드 수 편차' };
+const metricLabels: Record<keyof Metrics, string> = { crossings: '연결선 교차', overlaps: '노드 겹침', edgeNodeHits: '연결선과 노드 겹침', area: '그래프 면적', length: '연결선 전체 길이', layerSpread: '레이어별 노드 수 편차' };
 function metricValue(key: keyof Metrics, value: number) {
   if (key === 'area') return `${Math.round(value).toLocaleString('ko-KR')} px²`;
   if (key === 'length') return `${Math.round(value).toLocaleString('ko-KR')} px`;

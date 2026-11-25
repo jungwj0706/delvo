@@ -12,6 +12,8 @@ const ROW: f64 = 178.0;
 pub struct Metrics {
     pub crossings: usize,
     pub overlaps: usize,
+    #[serde(default)]
+    pub edge_node_hits: usize,
     pub area: f64,
     pub length: f64,
     pub layer_spread: usize,
@@ -57,6 +59,31 @@ fn overlap(a: &Screen, b: &Screen) -> bool {
     (a.x - b.x).abs() < WIDTH && (a.y - b.y).abs() < HEIGHT
 }
 
+fn intersects_screen(a: Point, b: Point, screen: &Screen) -> bool {
+    let mut start: f64 = 0.0;
+    let mut end: f64 = 1.0;
+    for (from, to, minimum, maximum) in [
+        (a.0, b.0, screen.x + 1e-5, screen.x + WIDTH - 1e-5),
+        (a.1, b.1, screen.y + 1e-5, screen.y + HEIGHT - 1e-5),
+    ] {
+        let distance = to - from;
+        if distance.abs() < 1e-7 {
+            if from < minimum || from > maximum {
+                return false;
+            }
+            continue;
+        }
+        let x = (minimum - from) / distance;
+        let y = (maximum - from) / distance;
+        start = start.max(x.min(y));
+        end = end.min(x.max(y));
+        if start > end {
+            return false;
+        }
+    }
+    true
+}
+
 pub fn metrics(screens: &[Screen], edges: &[Edge], layers: &BTreeMap<Uuid, usize>) -> Metrics {
     let index: HashMap<_, _> = screens.iter().map(|screen| (screen.id, screen)).collect();
     let mut duplicates = HashMap::new();
@@ -84,6 +111,21 @@ pub fn metrics(screens: &[Screen], edges: &[Edge], layers: &BTreeMap<Uuid, usize
         .iter()
         .flat_map(|(_, route)| route.windows(2))
         .map(|line| (line[0].0 - line[1].0).hypot(line[0].1 - line[1].1))
+        .sum();
+    let edge_node_hits = routes
+        .iter()
+        .map(|(edge, route)| {
+            screens
+                .iter()
+                .filter(|screen| {
+                    screen.id != edge.source
+                        && screen.id != edge.target
+                        && route
+                            .windows(2)
+                            .any(|line| intersects_screen(line[0], line[1], screen))
+                })
+                .count()
+        })
         .sum();
     let mut crossings = 0;
     for (index, (a, first)) in routes.iter().enumerate() {
@@ -144,6 +186,7 @@ pub fn metrics(screens: &[Screen], edges: &[Edge], layers: &BTreeMap<Uuid, usize
     Metrics {
         crossings,
         overlaps,
+        edge_node_hits,
         area,
         length,
         layer_spread,
@@ -256,6 +299,7 @@ fn position(
     order: &[Vec<usize>],
     reachable: &[bool],
     spacing: f64,
+    stagger: Option<usize>,
 ) -> Vec<Screen> {
     let mut output = screens.to_vec();
     let mut occupied: Vec<_> = screens
@@ -279,13 +323,19 @@ fn position(
                 continue;
             }
             screen.x = 34.0 + column as f64 * (COL * spacing);
-            screen.y = 36.0 + row as f64 * ROW;
+            let initial_y = 36.0
+                + if stagger == Some(column % 2) {
+                    ROW * 0.92
+                } else {
+                    0.0
+                };
+            screen.y = initial_y + row as f64 * ROW;
             while occupied.iter().any(|other| {
                 (screen.x - other.x).abs() < WIDTH + 12.0
                     && (screen.y - other.y).abs() < HEIGHT + 12.0
             }) {
                 row += 1;
-                screen.y = 36.0 + row as f64 * ROW;
+                screen.y = initial_y + row as f64 * ROW;
             }
             occupied.push(screen.clone());
             row += 1;
@@ -297,6 +347,7 @@ fn position(
 fn compare(a: &Metrics, b: &Metrics) -> std::cmp::Ordering {
     a.overlaps
         .cmp(&b.overlaps)
+        .then_with(|| a.edge_node_hits.cmp(&b.edge_node_hits))
         .then_with(|| a.crossings.cmp(&b.crossings))
         .then_with(|| (a.length + a.area.sqrt()).total_cmp(&(b.length + b.area.sqrt())))
 }
@@ -331,8 +382,8 @@ pub fn arrange(flow: &Flow) -> Layout {
         if pass > 0 {
             sweep(&mut order, &graph, &layers, &reachable, pass % 2 == 1);
         }
-        for spacing in [1.0, 1.12] {
-            let candidate = position(&flow.screens, &order, &reachable, spacing);
+        for (spacing, stagger) in [(1.0, None), (1.0, Some(1)), (1.12, Some(0))] {
+            let candidate = position(&flow.screens, &order, &reachable, spacing, stagger);
             let quality = metrics(&candidate, &flow.edges, &by_id);
             if best
                 .as_ref()

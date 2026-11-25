@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Component, useEffect, useId, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { ImageOff, X } from 'lucide-react';
 import { api } from './api';
@@ -95,4 +95,24 @@ export function AssetImage({ asset, projectId, full = false, className = '', dec
   }
   return <span className={`image-fallback ${className}`} role={decorative ? undefined : 'img'}
     aria-label={decorative ? undefined : asset && image?.key !== key ? '이미지 불러오는 중' : '미리보기 없음'}><ImageOff size={18} /></span>;
+}
+
+export class WorkspaceBoundary extends Component<{ children: ReactNode; recover: () => void }, { error?: Error }> {
+  state: { error?: Error } = {};
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <div className="empty-state" role="alert">
+      <h2>작업 화면을 열 수 없습니다</h2>
+      <p className="muted">{this.state.error.message}</p>
+      <Button variant="primary" onClick={() => {
+        this.props.recover();
+        this.setState({ error: undefined });
+      }}>프로젝트 목록으로 돌아가기</Button>
+    </div>;
+  }
 }

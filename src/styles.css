@@ -326,7 +326,7 @@ input[type="color"] { padding: 0; min-height: 0; }
 .flow-node .react-flow__handle:hover { background: var(--accent); }
 .flow-edge-label { position: absolute; padding: 1px 3px; border-radius: 4px; font-size: 10px; color: #5c6a83; background: #f6f7faf0; white-space: nowrap; }
 .flow-edge-label.active { color: var(--accent-ink); font-weight: 700; }
-.flow-viewport .react-flow__minimap { bottom: 27px; right: 1px; width: 116px; height: 76px; margin-bottom: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.flow-viewport .react-flow__minimap { right: 1px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .flow-inspector { border-left: 1px solid var(--border); }
 .inspector-heading { padding: 15px 17px 10px; border-bottom: 1px solid var(--border); }
 .inspector-heading p { font-size: 11px; margin-top: 7px; }

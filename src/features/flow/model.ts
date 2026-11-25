@@ -13,7 +13,7 @@ export type Screen = {
 export type Edge = {
   id: string; source: string; target: string; action: string; condition: string; kind: keyof typeof edgeKinds; cost: number;
 };
-export type Metrics = { crossings: number; overlaps: number; area: number; length: number; layerSpread: number };
+export type Metrics = { crossings: number; overlaps: number; edgeNodeHits: number; area: number; length: number; layerSpread: number };
 export type Route = {
   screen: string; steps: number | null; cost: number | null; bfsParent: string | null; costParent: string | null;
   incoming: number; outgoing: number; reaches: number;

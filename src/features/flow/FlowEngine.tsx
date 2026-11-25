@@ -78,30 +78,35 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
   }, [importOnOpen]);
 
   const snapshot = (): FlowEdit => ({ screens: flow.screens, edges: flow.edges, start: flow.start });
-  const save = (edit: FlowEdit, message: string, onSuccess?: (revision: number) => void, expected = flow.revision) => run(async () => {
-    const saved = await flowApi.edit(id, expected, edit, message);
+  const save = (edit: FlowEdit, message: string, options: {
+    expected?: number; after?: () => void; history?: 'undo' | 'redo';
+  } = {}) => run(async () => {
+    const expected = options.expected ?? flow.revision;
+    const saved = await flowApi.edit(id, expected, edit, message).catch((error: unknown) => {
+      setDraft(undefined);
+      throw error;
+    });
     update(saved);
     setDraft(undefined);
     setHighlight([]);
-    if (onSuccess) onSuccess(saved.flow.revision);
-    else setHistory(previous => ({
-      undo: [...(previous.revision === expected ? previous.undo.slice(-39) : []), snapshot()],
-      redo: [], revision: saved.flow.revision,
-    }));
+    setHistory(previous => {
+      const revision = saved.flow.revision;
+      if (options.history === 'undo') {
+        return { undo: previous.undo.slice(0, -1), redo: [...previous.redo, snapshot()], revision };
+      }
+      if (options.history === 'redo') {
+        return { undo: [...previous.undo, snapshot()], redo: previous.redo.slice(0, -1), revision };
+      }
+      const undo = previous.revision === expected ? previous.undo.slice(-39) : [];
+      return { undo: [...undo, snapshot()], redo: [], revision };
+    });
+    options.after?.();
   }, true);
   function undo() {
-    if (!canUndo) return;
-    const next = history.undo.at(-1)!;
-    void save(next, '플로우 편집을 실행 취소했습니다.', revision => setHistory({
-      undo: history.undo.slice(0, -1), redo: [...history.redo, snapshot()], revision,
-    }));
+    if (canUndo) void save(history.undo.at(-1)!, '플로우 편집을 실행 취소했습니다.', { history: 'undo' });
   }
   function redo() {
-    if (!canRedo) return;
-    const next = history.redo.at(-1)!;
-    void save(next, '플로우 편집을 다시 실행했습니다.', revision => setHistory({
-      undo: [...history.undo, snapshot()], redo: history.redo.slice(0, -1), revision,
-    }));
+    if (canRedo) void save(history.redo.at(-1)!, '플로우 편집을 다시 실행했습니다.', { history: 'redo' });
   }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -126,16 +131,26 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
     void rf.setCenter(node.position.x + 78, node.position.y + 71, { zoom: Math.max(.65, zoom), duration: 260 });
   }
   function addEdge(connection: Connection) {
-    const edge: Edge = { id: crypto.randomUUID(), source: connection.source, target: connection.target,
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const value = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    const uuid = [value.slice(0, 8), value.slice(8, 12), value.slice(12, 16), value.slice(16, 20), value.slice(20)].join('-');
+    const edge: Edge = { id: uuid, source: connection.source, target: connection.target,
       action: '', condition: '', kind: 'navigate', cost: 1 };
-    void save({ ...snapshot(), edges: [...flow.edges, edge] }, '화면 연결을 추가했습니다.', revision => {
-      setHistory(previous => ({
-        undo: [...(previous.revision === flow.revision ? previous.undo.slice(-39) : []), snapshot()], redo: [], revision,
-      }));
+    void save({ ...snapshot(), edges: [...flow.edges, edge] }, '화면 연결을 추가했습니다.', { after: () => {
       setSelected({ type: 'edge', id: edge.id });
       setOrigin(undefined);
       setTool('select');
-    });
+    } });
+  }
+  function chooseEndpoint(screen: string) {
+    if (!origin) {
+      setOrigin(screen);
+      setSelected({ type: 'screen', id: screen });
+    } else {
+      addEdge({ source: origin, target: screen, sourceHandle: null, targetHandle: null });
+    }
   }
   function nodesChange(changes: NodeChange<CanvasNode>[]) {
     if (!changes.length) return;
@@ -164,13 +179,13 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
       </div>
     </header>
     {preview ? <LayoutPreview preview={preview} flow={flow} assets={assets} projectId={id}
-      onClose={() => setPreview(undefined)} onApply={() => void save({ ...snapshot(), screens: preview.screens }, '자동 정렬 레이아웃을 적용했습니다.', revision => {
-        setHistory(previous => ({
-          undo: [...(previous.revision === flow.revision ? previous.undo.slice(-39) : []), snapshot()], redo: [], revision,
-        }));
-        setPreview(undefined);
-        notify(`새 레이아웃을 적용했습니다. 연결선 교차 ${preview.before.crossings} → ${preview.after.crossings}`);
-      }, preview.revision)} /> :
+      onClose={() => setPreview(undefined)} onApply={() => void save(
+        { ...snapshot(), screens: preview.screens }, '자동 정렬 레이아웃을 적용했습니다.',
+        { expected: preview.revision, after: () => {
+          setPreview(undefined);
+          notify(`새 레이아웃을 적용했습니다. 연결선 교차 ${preview.before.crossings} → ${preview.after.crossings}`);
+        } },
+      )} /> :
       <div className="flow-workbench">
         <aside className="flow-list">
           <div className="section-line mb-3"><h2>화면</h2><Badge>{flow.screens.length}</Badge></div>
@@ -188,7 +203,7 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
           <div className="flow-screen-list">
             {flow.screens.filter(screen => (!group || screen.group === group) && screen.name.toLowerCase().includes(query.trim().toLowerCase())).map(screen =>
               <button type="button" key={screen.id} className={`flow-list-button ${selectedScreen?.id === screen.id ? 'flow-list-selected' : ''}`}
-                onClick={() => focusScreen(screen.id)}>
+                onClick={() => { if (tool === 'connect') chooseEndpoint(screen.id); else focusScreen(screen.id); }}>
                 <AssetImage asset={assets.find(asset => asset.id === screen.assetId)} projectId={id} decorative className="flow-list-image" />
                 <span><b>{screen.name}</b><small>{screen.group || screenKinds[screen.kind]} · {flow.edges.filter(edge => edge.source === screen.id || edge.target === screen.id).length}개 연결</small></span>
               </button>)}
@@ -198,19 +213,12 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
         <div className="flow-center">
           <div className="flow-viewport">
             <GraphCanvas flow={visibleFlow} nodes={nodes} activeEdge={selectedEdge?.id} path={highlight}
-              nodesDraggable={!busy && tool === 'select'} nodesConnectable={!busy} selectionOnDrag={tool === 'select'}
-              panOnDrag={[1, 2]} onNodesChange={nodesChange} onConnect={addEdge}
-              onSelectionChange={({ nodes, edges }) => {
-                if (tool === 'connect') return;
-                if (edges.length === 1 && nodes.length === 0) setSelected({ type: 'edge', id: edges[0].id });
-                else if (nodes.length) setSelected({ type: 'screen', id: nodes[0].id });
-              }}
+              nodesDraggable={!busy && tool === 'select'} nodesConnectable={!busy}
+              panOnDrag={tool === 'select' ? [0, 1, 2] : [1, 2]} onNodesChange={nodesChange} onConnect={addEdge}
               onNodeClick={(_, node) => {
                 setHighlight([]);
-                if (tool === 'connect') {
-                  if (!origin) { setOrigin(node.id); setSelected({ type: 'screen', id: node.id }); }
-                  else addEdge({ source: origin, target: node.id, sourceHandle: null, targetHandle: null });
-                } else setSelected({ type: 'screen', id: node.id });
+                if (tool === 'connect') chooseEndpoint(node.id);
+                else setSelected({ type: 'screen', id: node.id });
               }}
               onEdgeClick={(_, edge) => { setSelected({ type: 'edge', id: edge.id }); setHighlight([]); }}
               onPaneClick={() => { setSelected(undefined); setOrigin(undefined); setHighlight([]); }}
@@ -224,7 +232,7 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
                   void save({ ...snapshot(), screens }, '캔버스에서 화면을 이동했습니다.');
                 }
               }}>
-              {!!flow.screens.length && <MiniMap pannable zoomable position="bottom-right" nodeColor={node =>
+              {!!flow.screens.length && <MiniMap pannable zoomable position="bottom-right" style={{ width: 116, height: 76, marginBottom: 34 }} nodeColor={node =>
                 node.id === selectedScreen?.id ? '#4566f5' : '#d5deec'} maskColor="#f3f5fa88" ariaLabel="플로우 미니맵" />}
             </GraphCanvas>
             <div className="flow-toolbar">
@@ -253,7 +261,7 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
           </div>
           {flow.report && <Results key={flow.revision} flow={flow} expanded={showResults} setExpanded={setShowResults}
             select={focusScreen} setPath={setHighlight} />}
-          {flow.screens.length > 0 && !flow.report && <p className="flow-help">빈 공간은 보조 버튼으로 이동하고 스크롤로 확대하세요. 연결점을 드래그하거나 연결 도구를 사용하세요.</p>}
+          {flow.screens.length > 0 && !flow.report && <p className="flow-help">빈 공간을 드래그해 이동하고 스크롤로 확대하세요. 연결점을 드래그하거나 연결 도구를 사용하세요.</p>}
         </div>
         <aside className="flow-inspector">
           {selectedEdge ? <EdgeInspector key={`${selectedEdge.id}-${flow.revision}`} initial={selectedEdge} screens={flow.screens}
@@ -291,12 +299,9 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
         const edges = deleting.type === 'screen' ? flow.edges.filter(edge => edge.source !== deleting.id && edge.target !== deleting.id) :
           flow.edges.filter(edge => edge.id !== deleting.id);
         const message = deleting.type === 'screen' ? '화면 및 관련 연결을 삭제했습니다.' : '화면 연결을 삭제했습니다.';
-        await save({ screens, edges, start: flow.start === deleting.id ? null : flow.start }, message, revision => {
-          setHistory(previous => ({
-            undo: [...(previous.revision === flow.revision ? previous.undo.slice(-39) : []), snapshot()], redo: [], revision,
-          }));
+        await save({ screens, edges, start: flow.start === deleting.id ? null : flow.start }, message, { after: () => {
           setSelected(undefined); setDeleting(undefined); notify(message, 'info');
-        });
+        } });
       }} />}
     {exporting && <CodeExport title="플로우 내보내기" description="화면, 연결, 시작 화면과 분석 결과를 JSON으로 저장하세요."
       file={exporting} onClose={() => setExporting(undefined)} run={run} />}

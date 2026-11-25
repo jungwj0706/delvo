@@ -195,7 +195,7 @@ impl Flow {
     pub fn seed(&mut self, assets: &[Asset]) -> Result<()> {
         self.add_assets(&assets[..6])?;
         let data = [
-            (30., 108., Kind::Auth, "인증"),
+            (60., 163., Kind::Auth, "인증"),
             (251., 37., Kind::Auth, "인증"),
             (251., 251., Kind::Main, "메인"),
             (538., 37., Kind::Account, "계정"),

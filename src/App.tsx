@@ -9,7 +9,7 @@ import { ColorEngine } from './features/color/ColorEngine';
 import { Overview, ProjectForm, ProjectList } from './features/Workspace';
 import { platforms } from './model';
 import type { Asset, Notify, OpenProject, Project, ProjectEntry, Run, View } from './model';
-import { Button, Confirm, Modal } from './ui';
+import { Button, Confirm, Modal, WorkspaceBoundary } from './ui';
 
 const FlowEngine = lazy(() => import('./features/flow/FlowEngine').then(module => ({ default: module.FlowEngine })));
 
@@ -27,6 +27,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<'new' | 'edit' | 'settings'>();
   const [deleteTarget, setDeleteTarget] = useState<ProjectEntry>();
+  const [backupPath, setBackupPath] = useState('');
   const [workspacePath, setWorkspacePath] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'info' | 'warn' }>();
@@ -134,11 +135,12 @@ export default function App() {
       </nav>
       <div className="sidebar-bottom">
         {project && <button type="button" className="nav-button muted" onClick={() => back()}><ArrowLeft size={15} /> 전체 프로젝트</button>}
-        <button type="button" className="nav-button muted" onClick={() => setModal('settings')}><Settings size={15} /> 설정</button>
+        <button type="button" className="nav-button muted" onClick={() => { setBackupPath(''); setModal('settings'); }}><Settings size={15} /> 설정</button>
         <small>DELVO v0.1.0</small>
       </div>
     </aside>
     <main className="workspace">
+      <WorkspaceBoundary key={`${project?.id ?? 'projects'}-${['palette', 'theme', 'contrast'].includes(view) ? 'color' : view}`} recover={() => back()}>
       <Suspense fallback={<p className="page muted" role="status">작업 공간을 준비하는 중…</p>}>
       {!project ? <ProjectList projects={entries} recent={recent} loading={loading} onNew={() => setModal('new')}
         onFolder={onFolder} onOpen={id => void run(async () => load(await api.openProject(id)))}
@@ -155,6 +157,7 @@ export default function App() {
           notify={notify} openFlow={screen => navigate('flow', false, screen)} /> :
           <Overview project={project} assetCount={assets.length} onSettings={() => setModal('edit')} navigate={navigate} />}
       </Suspense>
+      </WorkspaceBoundary>
     </main>
     <footer className="statusbar">
       <span><i /> 로컬 저장소 연결됨</span>
@@ -177,11 +180,22 @@ export default function App() {
         setModal(undefined);
         notify('프로젝트 정보를 저장했습니다.');
       })} />}
-    {modal === 'settings' && <Modal title="설정" description="DELVO 로컬 저장소" onClose={() => setModal(undefined)}
-      footer={<Button onClick={() => setModal(undefined)}>닫기</Button>}>
+    {modal === 'settings' && <Modal title="설정" description="DELVO 로컬 저장소와 프로젝트 백업" onClose={() => setModal(undefined)}
+      busy={busy} footer={<>
+        <Button onClick={() => setModal(undefined)} disabled={busy}>닫기</Button>
+        <Button disabled={busy} onClick={() => void run(async () => {
+          const restored = await api.restore();
+          if (restored) { await load(restored); notify('백업에서 프로젝트를 복원했습니다.'); }
+        })}>백업 복원</Button>
+        {project && <Button variant="primary" disabled={busy} onClick={() => void run(async () => {
+          const path = await api.backup(project.id);
+          if (path) setBackupPath(path);
+        })}>프로젝트 백업</Button>}
+      </>}>
       <dl className="settings-list"><dt>버전</dt><dd>0.1.0</dd>
         <dt>저장소 위치</dt><dd>{workspacePath || '불러오는 중…'}</dd>
         {opened && <><dt>프로젝트 폴더</dt><dd>{opened.path}</dd></>}
+        {backupPath && <><dt>백업 완료</dt><dd role="status">{backupPath}</dd></>}
       </dl>
     </Modal>}
     {deleteTarget && <Confirm title="프로젝트를 삭제할까요?"

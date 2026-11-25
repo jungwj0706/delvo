@@ -82,3 +82,33 @@ fn existing_file(path: &std::path::Path) -> Result<bool> {
         Err(failure) => Err(failure.into()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requires_explicit_overwrite_and_rejects_path_components() {
+        let folder = tempfile::tempdir().unwrap();
+        let exports = Exports::default();
+        let target = folder.path().join("tokens.css");
+        fs::write(&target, "first").unwrap();
+        assert!(exports
+            .prepare(folder.path().to_owned(), "../tokens.css")
+            .is_err());
+        let destination = exports
+            .prepare(folder.path().to_owned(), "tokens.css")
+            .unwrap();
+        assert!(destination.exists);
+        assert!(matches!(
+            exports.save(destination.id, "second", false).unwrap(),
+            SaveOutcome::Exists
+        ));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "first");
+        assert!(matches!(
+            exports.save(destination.id, "second", true).unwrap(),
+            SaveOutcome::Saved
+        ));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "second");
+    }
+}

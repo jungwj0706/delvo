@@ -42,18 +42,24 @@ pub struct Activity {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct Project {
     pub id: Uuid,
     pub name: String,
     pub description: String,
     pub platform: Platform,
     pub updated_at: u64,
+    #[serde(default)]
     pub sample: bool,
+    #[serde(default)]
     pub activities: Vec<Activity>,
+    #[serde(default)]
     pub colors: crate::color::ColorData,
+    #[serde(default)]
     pub flow: crate::flow::Flow,
+    #[serde(default)]
     pub layout: crate::responsive::Rules,
+    #[serde(default)]
     pub source: Option<crate::source::SourceLink>,
 }
 
@@ -302,13 +308,59 @@ impl Workspace {
             }
             write_project(&connection, &project)?;
         }
+        self.install(&registry, directory, path, project)
+    }
+
+    fn install(
+        &self,
+        registry: &Connection,
+        directory: tempfile::TempDir,
+        path: PathBuf,
+        project: Project,
+    ) -> Result<OpenProject> {
         fs::rename(directory.path(), &path)?;
-        if let Err(failure) = Self::register(&registry, &path, &project) {
+        if let Err(failure) = Self::register(registry, &path, &project) {
             let _ = fs::remove_file(path.join(PROJECT_FILE));
             let _ = fs::remove_dir(&path);
             return Err(failure);
         }
         Ok(OpenProject { project, path })
+    }
+
+    pub fn backup(&self, id: Uuid, destination: PathBuf) -> Result<PathBuf> {
+        let parent = destination.canonicalize()?;
+        let backup = parent.join(format!("delvo-backup-{}", Uuid::new_v4()));
+        self.read(id, |connection, _| {
+            let staging = tempfile::Builder::new()
+                .prefix(".delvo-backup-")
+                .tempdir_in(&parent)?;
+            vacuum_into(connection, &staging.path().join(PROJECT_FILE))?;
+            fs::rename(staging.path(), &backup)?;
+            Ok(backup)
+        })
+    }
+
+    pub fn restore(&self, folder: PathBuf) -> Result<OpenProject> {
+        let source = open_database_mode(
+            &folder.canonicalize()?,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        let mut project = read_project(&source)?;
+        let registry = self.registry()?;
+        let directory = tempfile::Builder::new()
+            .prefix(".project-")
+            .tempdir_in(self.root.join("projects"))?;
+        vacuum_into(&source, &directory.path().join(PROJECT_FILE))?;
+        project.id = Uuid::new_v4();
+        let short_name: String = project.name.chars().take(72).collect();
+        project.name = format!("{short_name} 복원본");
+        project.record("백업에서 프로젝트를 복원했습니다.");
+        {
+            let restored = open_database(directory.path())?;
+            write_project(&restored, &project)?;
+        }
+        let path = self.root.join("projects").join(project.id.to_string());
+        self.install(&registry, directory, path, project)
     }
 
     pub fn open_folder(&self, folder: PathBuf) -> Result<OpenProject> {
@@ -411,12 +463,16 @@ fn find_path(registry: &Connection, id: Uuid) -> Result<PathBuf> {
 }
 
 fn open_database(path: &Path) -> Result<Connection> {
+    open_database_mode(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+}
+
+fn open_database_mode(path: &Path, flags: rusqlite::OpenFlags) -> Result<Connection> {
     let file = path.join(PROJECT_FILE);
     if !fs::symlink_metadata(&file).is_ok_and(|metadata| metadata.is_file()) {
         return Err(error("폴더에서 DELVO 프로젝트 파일을 찾을 수 없습니다."));
     }
-    let connection =
-        Connection::open_with_flags(file, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let connection = Connection::open_with_flags(file, flags)?;
+    connection.execute_batch("PRAGMA trusted_schema = OFF")?;
     let application_id: u32 =
         connection.query_row("PRAGMA application_id", [], |row| row.get(0))?;
     if application_id != 1145392214 {
@@ -439,4 +495,69 @@ fn write_project(connection: &Connection, project: &Project) -> Result<()> {
         [serde_json::to_string(project)?],
     )?;
     Ok(())
+}
+
+fn vacuum_into(connection: &Connection, target: &Path) -> Result<()> {
+    let path = target
+        .to_str()
+        .ok_or_else(|| error("지원하지 않는 백업 폴더 경로입니다."))?;
+    connection.execute("VACUUM INTO ?1", [path])?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reopens_and_restores_a_separate_copy_with_duplicate_assets_intact() {
+        let root = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
+        let path = root.path().join("workspace");
+        let workspace = Workspace::new(path.clone()).unwrap();
+        let sample = workspace
+            .create(ProjectDetails {
+                name: "FinFlow".into(),
+                description: String::new(),
+                platform: Platform::Mobile,
+                sample: true,
+            })
+            .unwrap();
+        let id = sample.project.id;
+        let image = workspace
+            .read(id, |connection, _| crate::assets::list(connection))
+            .unwrap()[0]
+            .id;
+        let thumbnail = workspace
+            .read(id, |connection, _| {
+                crate::assets::read(connection, image, true)
+            })
+            .unwrap();
+        let backup = workspace.backup(id, destination.path().to_owned()).unwrap();
+        drop(workspace);
+        let workspace = Workspace::new(path).unwrap();
+        let reopened = workspace.open(id).unwrap();
+        assert_eq!(reopened.project.flow.screens.len(), 6);
+        let preview = crate::flow::arrange(&reopened.project.flow);
+        assert_eq!(preview.before.crossings, 1);
+        assert_eq!(preview.after.crossings, 0);
+        assert_eq!(preview.after.edge_node_hits, 0);
+        let restored = workspace.restore(backup).unwrap();
+        assert_ne!(restored.project.id, id);
+        let restored_image = workspace
+            .read(restored.project.id, |connection, _| {
+                crate::assets::read(connection, image, true)
+            })
+            .unwrap();
+        assert_eq!(restored_image, thumbnail);
+        crate::assets::delete(&workspace, restored.project.id, image).unwrap();
+        assert!(workspace
+            .read(id, |connection, _| crate::assets::read(
+                connection, image, true
+            ))
+            .is_ok());
+        let restored = workspace.open(restored.project.id).unwrap();
+        assert_eq!(restored.project.flow.screens.len(), 6);
+        assert_eq!(restored.project.flow.screens[0].asset_id, None);
+    }
 }

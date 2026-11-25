@@ -455,6 +455,38 @@ async fn export_source_report(app: AppHandle, project_id: Uuid) -> CommandResult
     .await
 }
 
+#[tauri::command]
+async fn backup_project(app: AppHandle, id: Uuid) -> CommandResult<Option<PathBuf>> {
+    worker(move || {
+        let Some(folder) = app
+            .dialog()
+            .file()
+            .set_title("백업을 만들 폴더 선택")
+            .blocking_pick_folder()
+        else {
+            return Ok(None);
+        };
+        app.state::<Workspace>().backup(id, path(folder)?).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn restore_project(app: AppHandle) -> CommandResult<Option<OpenProject>> {
+    worker(move || {
+        let Some(folder) = app
+            .dialog()
+            .file()
+            .set_title("복원할 DELVO 백업 폴더 선택")
+            .blocking_pick_folder()
+        else {
+            return Ok(None);
+        };
+        app.state::<Workspace>().restore(path(folder)?).map(Some)
+    })
+    .await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -498,6 +530,8 @@ pub fn run() {
             scan_source,
             source_report,
             export_source_report,
+            backup_project,
+            restore_project,
         ])
         .run(tauri::generate_context!())
         .expect("DELVO 실행 실패");

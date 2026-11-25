@@ -12,6 +12,8 @@ export const api = {
   create: (details: ProjectDetails) => invoke<OpenProject>('create_project', { details }),
   update: (id: string, details: ProjectDetails) => invoke<Project>('update_project', { id, details }),
   delete: (id: string) => invoke<void>('delete_project', { id }),
+  backup: (id: string) => invoke<string | null>('backup_project', { id }),
+  restore: () => invoke<OpenProject | null>('restore_project'),
   workspacePath: () => invoke<string>('workspace_path'),
   assets: (projectId: string) => invoke<Asset[]>('list_assets', { projectId }),
   chooseImages: (folder = false) => invoke<ImportBatch | null>('choose_images', { folder }),
