@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { ColorChange, ColorExport, Contrast, Destination, ExportOptions, Inspection, Themes } from './features/color/model';
 import type { Asset, ImportBatch, OpenProject, Project, ProjectDetails, ProjectEntry } from './model';
 
 export const api = {
@@ -17,4 +18,19 @@ export const api = {
     invoke<ArrayBuffer>('read_asset', { projectId, id, thumbnail }),
   deleteAsset: (projectId: string, id: string) => invoke<Project>('delete_asset', { projectId, id }),
   copy: (text: string) => invoke<void>('plugin:clipboard-manager|write_text', { text }),
+};
+
+export const colorApi = {
+  inspect: (input: string) => invoke<Inspection>('inspect_color', { input }),
+  contrast: (foreground: string, background: string) => invoke<Contrast>('check_contrast', { foreground, background }),
+  change: (projectId: string, change: ColorChange) => invoke<Project>('change_colors', { projectId, change }),
+  themes: (projectId: string) => invoke<Themes>('color_themes', { projectId }),
+  issues: (projectId: string) => invoke<number>('color_issues', { projectId }),
+  export: (projectId: string, options: ExportOptions) => invoke<ColorExport>('export_colors', { projectId, options }),
+};
+
+export const exportApi = {
+  choose: (filename: string) => invoke<Destination | null>('choose_export_folder', { filename }),
+  save: (destination: string, content: string, overwrite: boolean) =>
+    invoke<'saved' | 'exists'>('save_export', { destination, content, overwrite }),
 };

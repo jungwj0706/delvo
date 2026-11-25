@@ -1,3 +1,4 @@
+import { tokenCount } from './color/model';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, FolderOpen, MoreHorizontal, Plus, Search, SquareStack } from 'lucide-react';
 import { Badge, Button, Field, Modal, PageHead } from '../ui';
@@ -107,7 +108,7 @@ export function ProjectList({ projects, recent, loading, onNew, onFolder, onOpen
               <h3>{project.name}</h3><p className="muted line-clamp-2">{project.description || '설명 없음'}</p>
               <Badge>{platforms[project.platform]}</Badge>
               <div className="project-meta">
-                <span>{project.available ? (project.sample ? '샘플 프로젝트' : '로컬 프로젝트') : '프로젝트 파일을 찾을 수 없음'}</span>
+                <span>{project.available ? (`색상 토큰 ${project.tokenCount}개`) : '프로젝트 파일을 찾을 수 없음'}</span>
                 <span>{formatDate(project.openedAt)}에 열었음</span>
               </div>
             </div>
@@ -134,12 +135,19 @@ export function Overview({ project, onSettings, navigate, assetCount }: {
       <div><h2 className="text-xl">{project.name}</h2><p className="muted mt-1">{project.description || '설명 없음'}</p></div>
       <Badge>{platforms[project.platform]}</Badge><p className="muted">마지막 수정 {formatDate(project.updatedAt)}</p>
     </section>
-    <section className="overview-cards mt-8"><h2>프로젝트 에셋</h2>
+    <section className="overview-cards mt-8"><h2>핵심 작업 공간</h2>
+      <div className="engine-grid">
+      <article className="panel engine-card">
+        <h3>컬러 엔진</h3>
+        <p className="muted">{project.colors.groups.length ? `색상 토큰 ${tokenCount(project.colors)}개 · 팔레트 생성 완료` : '색상 토큰이 없습니다. 브랜드 색상부터 시작하세요.'}</p>
+        <Button variant="primary" onClick={() => navigate('palette')}>{project.colors.groups.length ? '컬러 엔진 열기' : '브랜드 색상 추가'} <ArrowRight size={14} /></Button>
+      </article>
       <article className="panel engine-card">
         <h3>프로젝트 파일</h3>
         <p className="muted">{assetCount ? `등록된 에셋 ${assetCount}개` : '화면 이미지와 프로젝트 에셋을 로컬에서 관리하세요.'}</p>
         <Button variant="primary" onClick={() => navigate('files')}>프로젝트 파일 열기 <ArrowRight size={14} /></Button>
       </article>
+      </div>
     </section>
     <section className="mt-9"><h2>최근 활동</h2>
       <ul className="activities mt-3">{project.activities.slice(0, 6).map((activity, index) =>

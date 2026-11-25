@@ -51,6 +51,7 @@ pub struct Project {
     pub updated_at: u64,
     pub sample: bool,
     pub activities: Vec<Activity>,
+    pub colors: crate::color::ColorData,
 }
 
 impl Default for Project {
@@ -63,6 +64,7 @@ impl Default for Project {
             updated_at: now(),
             sample: false,
             activities: Vec::new(),
+            colors: crate::color::ColorData::default(),
         }
     }
 }
@@ -127,6 +129,7 @@ pub struct ProjectEntry {
     pub opened_at: u64,
     pub available: bool,
     pub sample: bool,
+    pub token_count: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -202,17 +205,25 @@ impl Workspace {
             let id: String = row.get(0)?;
             let path = PathBuf::from(row.get::<_, String>(1)?);
             let platform: String = row.get(5)?;
+            let project = open_database(&path)
+                .and_then(|connection| read_project(&connection))
+                .ok();
             entries.push(ProjectEntry {
                 id: id
                     .parse()
                     .map_err(|_| error("프로젝트 ID 형식이 올바르지 않습니다."))?,
-                available: path.join(PROJECT_FILE).is_file(),
+                available: project
+                    .as_ref()
+                    .is_some_and(|project| project.id.to_string() == id),
                 path,
                 opened_at: row.get(2)?,
                 name: row.get(3)?,
                 description: row.get(4)?,
                 platform: serde_json::from_str(&platform)?,
                 sample: row.get(6)?,
+                token_count: project
+                    .as_ref()
+                    .map_or(0, |project| project.colors.token_count()),
             });
         }
         Ok(entries)
@@ -243,6 +254,7 @@ impl Workspace {
             )?;
             if project.sample {
                 let images = crate::assets::seed(&connection)?;
+                project.colors = crate::color::ColorData::seed();
                 project.record(format!("샘플 이미지 {}개를 추가했습니다.", images.len()));
             }
             write_project(&connection, &project)?;

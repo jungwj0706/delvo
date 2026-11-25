@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, CircleAlert, Clock3, Files as FilesIcon, Grid2X2, LayoutDashboard, Minus, Settings, Square, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, CircleAlert, Clock3, Files as FilesIcon, Grid2X2, LayoutDashboard, Minus, Palette as PaletteIcon, Settings, Square, X } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { api } from './api';
 import { Files } from './features/Files';
+import { ColorEngine } from './features/color/ColorEngine';
 import { Overview, ProjectForm, ProjectList } from './features/Workspace';
 import { platforms } from './model';
 import type { Asset, Notify, OpenProject, Project, ProjectEntry, Run, View } from './model';
@@ -79,7 +80,7 @@ export default function App() {
   const update = (project: Project) => setOpened(current => current?.project.id === project.id ? { ...current, project } : current);
   const project = opened?.project;
   const navButton = (key: View, label: string, icon?: React.ReactNode) => <button type="button"
-    className={`nav-button ${view === key ? 'nav-active' : ''}`} aria-current={view === key ? 'page' : undefined}
+    className={`nav-button ${!icon ? 'nav-child' : ''} ${view === key ? 'nav-active' : ''}`} aria-current={view === key ? 'page' : undefined}
     onClick={() => setView(key)}>{icon}{label}</button>;
   const windowAction = (action: 'minimize' | 'toggleMaximize' | 'close') => void run(() => getCurrentWindow()[action]());
 
@@ -107,6 +108,10 @@ export default function App() {
           <div className="sidebar-project"><strong>{project.name.slice(0, 1).toUpperCase()}</strong><div><b>{project.name}</b>
             <span>{platforms[project.platform]} · 로컬 프로젝트</span></div></div>
           {navButton('overview', '개요', <LayoutDashboard size={16} />)}
+          <div className="nav-group">
+            <button type="button" className="nav-button" onClick={() => setView('palette')}><PaletteIcon size={16} />컬러 엔진</button>
+            {navButton('palette', '팔레트')}{navButton('theme', '테마')}{navButton('contrast', '대비 검사')}
+          </div>
           <div className="nav-group">{navButton('files', '프로젝트 파일', <FilesIcon size={16} />)}</div>
         </> : <>
           <button type="button" className={`nav-button ${!recent ? 'nav-active' : ''}`} aria-current={!recent ? 'page' : undefined}
@@ -125,6 +130,8 @@ export default function App() {
       {!project ? <ProjectList projects={entries} recent={recent} loading={loading} onNew={() => setModal('new')}
         onFolder={onFolder} onOpen={id => void run(async () => load(await api.openProject(id)))}
         onDelete={setDeleteTarget} /> :
+        (view === 'palette' || view === 'theme' || view === 'contrast') ? <ColorEngine key={project.id} view={view}
+          navigate={setView} project={project} assets={assets} update={update} updateAssets={setAssets} run={run} notify={notify} /> :
         view === 'files' ? <Files key={project.id} project={project} assets={assets} update={update} updateAssets={setAssets} run={run} notify={notify} /> :
           <Overview project={project} assetCount={assets.length} onSettings={() => setModal('edit')} navigate={setView} />}
     </main>

@@ -1,4 +1,6 @@
 mod assets;
+mod color;
+mod export;
 mod workspace;
 
 use std::path::PathBuf;
@@ -143,6 +145,101 @@ async fn delete_asset(app: AppHandle, project_id: Uuid, id: Uuid) -> CommandResu
     worker(move || assets::delete(&app.state::<Workspace>(), project_id, id)).await
 }
 
+#[tauri::command]
+async fn inspect_color(input: String) -> CommandResult<color::Inspection> {
+    worker(move || color::inspect(&input)).await
+}
+
+#[tauri::command]
+async fn check_contrast(foreground: String, background: String) -> CommandResult<color::Contrast> {
+    worker(move || color::contrast(&foreground, &background)).await
+}
+
+#[tauri::command]
+async fn change_colors(
+    app: AppHandle,
+    project_id: Uuid,
+    change: color::Change,
+) -> CommandResult<Project> {
+    worker(move || {
+        app.state::<Workspace>()
+            .change(project_id, |_, project| {
+                let message = project.colors.change(change)?;
+                project.record(message);
+                Ok(())
+            })
+            .map(|(project, ())| project)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn color_themes(app: AppHandle, project_id: Uuid) -> CommandResult<color::Themes> {
+    worker(move || {
+        app.state::<Workspace>()
+            .read(project_id, |_, project| Ok(project.colors.themes()))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn color_issues(app: AppHandle, project_id: Uuid) -> CommandResult<usize> {
+    worker(move || {
+        app.state::<Workspace>()
+            .read(project_id, |_, project| Ok(project.colors.issues()))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn export_colors(
+    app: AppHandle,
+    project_id: Uuid,
+    options: color::ExportOptions,
+) -> CommandResult<color::Export> {
+    worker(move || {
+        app.state::<Workspace>().read(project_id, |_, project| {
+            color::export(&project.colors, options)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn choose_export_folder(
+    app: AppHandle,
+    filename: String,
+) -> CommandResult<Option<export::Destination>> {
+    worker(move || {
+        let Some(folder) = app
+            .dialog()
+            .file()
+            .set_title("내보내기 폴더 선택")
+            .blocking_pick_folder()
+        else {
+            return Ok(None);
+        };
+        app.state::<export::Exports>()
+            .prepare(path(folder)?, &filename)
+            .map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn save_export(
+    app: AppHandle,
+    destination: Uuid,
+    content: String,
+    overwrite: bool,
+) -> CommandResult<export::SaveOutcome> {
+    worker(move || {
+        app.state::<export::Exports>()
+            .save(destination, &content, overwrite)
+    })
+    .await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -150,6 +247,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(Workspace::new(app.path().app_local_data_dir()?)?);
             app.manage(assets::Imports::default());
+            app.manage(export::Exports::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -165,6 +263,14 @@ pub fn run() {
             import_images,
             read_asset,
             delete_asset,
+            inspect_color,
+            check_contrast,
+            change_colors,
+            color_themes,
+            color_issues,
+            export_colors,
+            choose_export_folder,
+            save_export,
         ])
         .run(tauri::generate_context!())
         .expect("DELVO 실행 실패");
