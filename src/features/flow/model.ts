@@ -28,20 +28,31 @@ export type FlowLayout = { revision: number; screens: Screen[]; before: Metrics;
 export const nodeWidth = 156;
 export const nodeHeight = 142;
 
-export function shortestPath(report: Report, target: string, weighted: boolean) {
+export function shortestPath(report: Report, edges: Edge[], target: string, weighted: boolean) {
+  const screens: string[] = [];
+  const connections: string[] = [];
   const routes = new Map(report.routes.map(route => [route.screen, route]));
   const initial = routes.get(target);
-  if (!initial || (weighted ? initial.cost : initial.steps) === null) return [];
-  const path = [];
-  let current: string | null = target;
+  if (!initial || (weighted ? initial.cost : initial.steps) === null) return { screens, connections };
+  let current = target;
   const visited = new Set<string>();
-  while (current && !visited.has(current)) {
-    path.unshift(current);
-    visited.add(current);
+  while (!visited.has(current)) {
     const route = routes.get(current);
-    current = (weighted ? route?.costParent : route?.bfsParent) ?? null;
+    if (!route) break;
+    const { screen, cost } = route;
+    screens.push(screen);
+    visited.add(screen);
+    const parentId = weighted ? route.costParent : route.bfsParent;
+    const parent = parentId ? routes.get(parentId) : undefined;
+    if (!parent || visited.has(parent.screen)) break;
+
+    // 같은 비용의 연결은 Rust 경로 탐색과 동일하게 등록 순서로 선택
+    const connection = edges.find(edge => edge.source === parent.screen && edge.target === screen &&
+      (!weighted || (cost !== null && parent.cost !== null && edge.cost === cost - parent.cost)));
+    if (connection) connections.push(connection.id);
+    current = parent.screen;
   }
-  return path;
+  return { screens: screens.reverse(), connections: connections.reverse() };
 }
 
 export function routePoints(x1: number, y1: number, x2: number, y2: number, lane: number) {

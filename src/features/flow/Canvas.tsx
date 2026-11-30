@@ -58,9 +58,10 @@ export function canvasNodes(flow: FlowEdit, assets: Asset[], projectId: string, 
   }));
 }
 
-function canvasEdges(flow: FlowEdit, active?: string, path: string[] = [], compact = false): CanvasEdge[] {
+function canvasEdges(flow: FlowEdit, active?: string, highlightedEdges: string[] = [], compact = false): CanvasEdge[] {
   const duplicates = new Map<string, number>();
   const lanes = new Map<string, number>();
+  const highlightedIds = new Set(highlightedEdges);
   for (const edge of flow.edges) {
     const pair = edge.source + edge.target;
     duplicates.set(pair, (duplicates.get(pair) ?? 0) + 1);
@@ -70,7 +71,7 @@ function canvasEdges(flow: FlowEdit, active?: string, path: string[] = [], compa
     const count = duplicates.get(pair)!;
     const lane = lanes.get(pair) ?? 0;
     lanes.set(pair, lane + 1);
-    const highlighted = path.some((id, index) => index > 0 && path[index - 1] === edge.source && id === edge.target);
+    const highlighted = highlightedIds.has(edge.id);
     return { id: edge.id, source: edge.source, target: edge.target, type: 'transition',
       ariaLabel: edge.action || '화면 연결', label: edge.action, selected: edge.id === active,
       markerEnd: { type: MarkerType.ArrowClosed, color: edge.id === active || highlighted ? '#4566f5' : '#8c9ab0', width: 14, height: 14 },
@@ -79,10 +80,10 @@ function canvasEdges(flow: FlowEdit, active?: string, path: string[] = [], compa
   });
 }
 
-export function GraphCanvas({ flow, nodes, activeEdge, path, compact = false, ...props }: ReactFlowProps<CanvasNode, CanvasEdge> & {
-  flow: FlowEdit; nodes: CanvasNode[]; activeEdge?: string; path?: string[]; compact?: boolean;
+export function GraphCanvas({ flow, nodes, activeEdge, highlightedEdges, compact = false, ...props }: ReactFlowProps<CanvasNode, CanvasEdge> & {
+  flow: FlowEdit; nodes: CanvasNode[]; activeEdge?: string; highlightedEdges?: string[]; compact?: boolean;
 }) {
-  return <ReactFlow<CanvasNode, CanvasEdge> nodes={nodes} edges={canvasEdges(flow, activeEdge, path, compact)}
+  return <ReactFlow<CanvasNode, CanvasEdge> nodes={nodes} edges={canvasEdges(flow, activeEdge, highlightedEdges, compact)}
     nodeTypes={nodeTypes} edgeTypes={edgeTypes} minZoom={.15} maxZoom={2} fitView
     fitViewOptions={{ padding: .075, maxZoom: 1 }} nodesDraggable={!compact} nodesConnectable={!compact}
     panOnDrag={!compact} zoomOnScroll={!compact} zoomOnPinch={!compact} elementsSelectable={!compact}

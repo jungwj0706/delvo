@@ -212,7 +212,7 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
         </aside>
         <div className="flow-center">
           <div className="flow-viewport">
-            <GraphCanvas flow={visibleFlow} nodes={nodes} activeEdge={selectedEdge?.id} path={highlight}
+            <GraphCanvas flow={visibleFlow} nodes={nodes} activeEdge={selectedEdge?.id} highlightedEdges={highlight}
               nodesDraggable={!busy && tool === 'select'} nodesConnectable={!busy}
               panOnDrag={tool === 'select' ? [0, 1, 2] : [1, 2]} onNodesChange={nodesChange} onConnect={addEdge}
               onNodeClick={(_, node) => {
@@ -260,7 +260,10 @@ function FlowEditor({ project, assets, update, updateAssets, run, notify, initia
               <span>{flow.screens.length}개 화면 · {flow.edges.length}개 연결</span></div>
           </div>
           {flow.report && <Results key={flow.revision} flow={flow} expanded={showResults} setExpanded={setShowResults}
-            select={focusScreen} setPath={setHighlight} />}
+            select={focusScreen} setPath={connections => {
+              if (selectedEdge) setSelected(undefined);
+              setHighlight(connections);
+            }} />}
           {flow.screens.length > 0 && !flow.report && <p className="flow-help">빈 공간을 드래그해 이동하고 스크롤로 확대하세요. 연결점을 드래그하거나 연결 도구를 사용하세요.</p>}
         </div>
         <aside className="flow-inspector">

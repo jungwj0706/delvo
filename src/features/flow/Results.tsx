@@ -8,7 +8,7 @@ import { shortestPath } from './model';
 import type { Flow, FlowLayout, Metrics } from './model';
 
 export function Results({ flow, select, setPath, expanded, setExpanded }: {
-  flow: Flow; select: (id: string) => void; setPath: (path: string[]) => void;
+  flow: Flow; select: (id: string) => void; setPath: (connections: string[]) => void;
   expanded: boolean; setExpanded: (value: boolean) => void;
 }) {
   const [destination, setDestination] = useState('');
@@ -18,7 +18,7 @@ export function Results({ flow, select, setPath, expanded, setExpanded }: {
   const target = flow.screens.find(screen => screen.id === destination)?.id ??
     report.routes.filter(route => route.steps !== null).sort((a, b) => (b.steps ?? 0) - (a.steps ?? 0))[0]?.screen ?? '';
   const route = report.routes.find(route => route.screen === target);
-  const path = shortestPath(report, target, weighted);
+  const path = shortestPath(report, flow.edges, target, weighted);
   return <section className="flow-results" aria-label="플로우 분석 결과">
     <div className="section-line results-title">
       <div className="actions"><h2>분석 결과</h2><Badge tone="success">분석 완료</Badge></div>
@@ -49,19 +49,19 @@ export function Results({ flow, select, setPath, expanded, setExpanded }: {
           <div className="actions mt-2">
             <select aria-label="도착 화면" disabled={!flow.start} value={target} onChange={event => {
               const next = event.target.value;
-              setDestination(next); setPath(shortestPath(report, next, weighted));
+              setDestination(next); setPath(shortestPath(report, flow.edges, next, weighted).connections);
             }}>
               {!target && <option value="">도착 화면</option>}
               {flow.screens.map(screen => <option key={screen.id} value={screen.id}>{screen.name}</option>)}
             </select>
             <select aria-label="경로 기준" value={weighted ? 'cost' : 'steps'} onChange={event => {
               const next = event.target.value === 'cost';
-              setWeighted(next); setPath(shortestPath(report, target, next));
+              setWeighted(next); setPath(shortestPath(report, flow.edges, target, next).connections);
             }}><option value="steps">최소 전환</option><option value="cost">최소 비용</option></select>
           </div>
-          <button type="button" className="route-button" disabled={!path.length}
-            onClick={() => setPath(path)}>{path.length ? path.map(name).join(' → ') : '선택한 화면까지 이어지는 경로가 없습니다.'}</button>
-          {route && path.length > 0 && <Badge tone="blue">{weighted ? `비용 ${route.cost}` : `${route.steps}회 전환`}</Badge>}
+          <button type="button" className="route-button" disabled={!path.screens.length}
+            onClick={() => setPath(path.connections)}>{path.screens.length ? path.screens.map(name).join(' → ') : '선택한 화면까지 이어지는 경로가 없습니다.'}</button>
+          {route && path.screens.length > 0 && <Badge tone="blue">{weighted ? `비용 ${route.cost}` : `${route.steps}회 전환`}</Badge>}
         </section>
       </div>
       <details className="mt-3"><summary className="font-semibold">화면별 연결과 경로 지표</summary>
