@@ -19,7 +19,9 @@ export type ColorInfo = {
   whiteContrast: number; blackContrast: number;
 };
 export type Inspection = { info: ColorInfo; harmony: Array<{ name: string; colors: string[] }>;
-  comparison: Array<{ step: number; oklch: ColorInfo; rgb: ColorInfo; oklch_delta: number; rgb_delta: number }>;
+  comparison: Array<{
+    step: number; oklch: ColorInfo; rgb: ColorInfo; oklch_delta: number; rgb_delta: number; oklch_gamut_mapped: boolean;
+  }>;
 };
 export type Candidate = { hex: string; ratio: number; delta: number; target: number };
 export type Contrast = { foreground: ColorInfo; background: ColorInfo; ratio: number; candidates: Candidate[] };

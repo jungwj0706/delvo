@@ -260,7 +260,19 @@ pub struct Themes {
     pub dark: BTreeMap<String, String>,
 }
 
+struct ScaleStep {
+    hex: String,
+    gamut_mapped: bool,
+}
+
 fn scale(seed: Rgb, locks: &BTreeMap<u16, String>) -> Result<BTreeMap<u16, String>> {
+    Ok(scale_steps(seed, locks)?
+        .into_iter()
+        .map(|(step, color)| (step, color.hex))
+        .collect())
+}
+
+fn scale_steps(seed: Rgb, locks: &BTreeMap<u16, String>) -> Result<BTreeMap<u16, ScaleStep>> {
     let base = seed.oklch();
     let mut anchors = vec![(0, (base.l + (1.0 - base.l) * 0.93).max(base.l))];
     for (index, step) in STEPS.into_iter().enumerate() {
@@ -297,14 +309,15 @@ fn scale(seed: Rgb, locks: &BTreeMap<u16, String>) -> Result<BTreeMap<u16, Strin
                 (LIGHTNESS[start] - LIGHTNESS[index]) / (LIGHTNESS[start] - LIGHTNESS[end]);
             let l = from + weight * (to - from);
             let c = base.c * (1.0 - 0.50 * weight_from_center(index));
-            let hex = if step == 500 {
-                seed.hex()
+            let (hex, gamut_mapped) = if step == 500 {
+                (seed.hex(), false)
             } else if let Some(locked) = locks.get(&step) {
-                locked.clone()
+                (locked.clone(), false)
             } else {
-                Oklch { l, c, ..base }.rgb().hex()
+                let (rgb, gamut_mapped) = Oklch { l, c, ..base }.rgb_with_gamut_mapping();
+                (rgb.hex(), gamut_mapped)
             };
-            output.insert(step, hex);
+            output.insert(step, ScaleStep { hex, gamut_mapped });
         }
     }
     Ok(output)
@@ -349,6 +362,7 @@ pub struct ScaleComparison {
     rgb: ColorInfo,
     oklch_delta: f64,
     rgb_delta: f64,
+    oklch_gamut_mapped: bool,
 }
 
 #[derive(Serialize)]
@@ -385,11 +399,11 @@ pub fn inspect(input: &str) -> Result<Inspection> {
     })
     .collect();
     let mut previous = None;
-    let comparison = scale(rgb, &BTreeMap::new())?
+    let comparison = scale_steps(rgb, &BTreeMap::new())?
         .into_iter()
         .enumerate()
-        .map(|(index, (step, hex))| {
-            let perceptual = Rgb::parse(&hex).unwrap();
+        .map(|(index, (step, color))| {
+            let perceptual = Rgb::parse(&color.hex).unwrap();
             let strength = weight_from_center(index) * if index < 5 { 0.93 } else { 0.65 };
             let baseline = rgb.mix(Rgb(if index < 5 { [255; 3] } else { [0; 3] }), strength);
             let (oklch_delta, rgb_delta) = previous.map_or((0.0, 0.0), |(a, b)| {
@@ -402,6 +416,7 @@ pub fn inspect(input: &str) -> Result<Inspection> {
                 rgb: describe(baseline),
                 oklch_delta,
                 rgb_delta,
+                oklch_gamut_mapped: color.gamut_mapped,
             }
         })
         .collect();
@@ -602,6 +617,27 @@ mod tests {
                 .windows(2)
                 .all(|pair| pair[0] + 0.002 >= pair[1]));
         }
+    }
+
+    #[test]
+    fn scale_comparison_reports_gamut_mapping_before_conversion() {
+        let saturated = inspect("#ff0000").unwrap();
+        assert_eq!(saturated.comparison.len(), 11);
+        assert!(saturated
+            .comparison
+            .iter()
+            .any(|row| row.oklch_gamut_mapped));
+        assert!(
+            !saturated
+                .comparison
+                .iter()
+                .find(|row| row.step == 500)
+                .unwrap()
+                .oklch_gamut_mapped
+        );
+
+        let neutral = inspect("#808080").unwrap();
+        assert!(neutral.comparison.iter().all(|row| !row.oklch_gamut_mapped));
     }
 
     #[test]

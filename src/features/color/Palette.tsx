@@ -37,6 +37,7 @@ export function Palette({ project, run, notify, save, useForContrast }: ProjectA
   const info = reading?.key === selected ? reading.result.info : undefined;
   const base = baseReading?.key === seed ? baseReading.result : undefined;
   const bench = base?.comparison;
+  const mappedCount = bench?.filter(row => row.oklch_gamut_mapped).length;
   return <div className="palette-layout">
     <section className="panel palette-controls">
       <h2>브랜드 색상</h2>
@@ -112,11 +113,12 @@ export function Palette({ project, run, notify, save, useForContrast }: ProjectA
               </Button>)}</div></section>)}
         </div></details>}
         {bench && <details className="panel color-details"><summary>스케일 실험 · RGB와 OKLCH 비교</summary>
-          <p className="muted mt-3">같은 기준색에서 생성한 밝기와 이전 단계 대비 ΔE OKLab을 비교합니다. 두 결과 모두 sRGB로 출력합니다.</p>
-          <div className="table-scroll"><table className="data-table mt-3"><thead><tr><th>단계</th><th>OKLCH</th><th>밝기 / ΔE</th><th>RGB</th><th>밝기 / ΔE</th></tr></thead>
+          <p className="muted mt-3">보정 전 sRGB 표현 범위를 벗어난 단계는 OKLCH {mappedCount}개, RGB 0개입니다. 범위를 벗어난 단계는 채도를 낮춰 표시합니다.</p>
+          <div className="table-scroll"><table className="data-table mt-3"><thead><tr><th>단계</th><th>OKLCH</th><th>밝기 / 색 차이</th><th>OKLCH 범위</th><th>RGB</th><th>밝기 / 색 차이</th></tr></thead>
             <tbody>{bench.map(row => <tr key={row.step}><th scope="row">{row.step}</th>
               <td><span className="token-chip" style={{ background: row.oklch.hex }} /> {row.oklch.hex}</td>
               <td>{row.oklch.oklch.l.toFixed(3)} / {row.oklch_delta.toFixed(3)}</td>
+              <td>{row.oklch_gamut_mapped ? <Badge tone="warning">범위 초과 · 보정</Badge> : '범위 안'}</td>
               <td><span className="token-chip" style={{ background: row.rgb.hex }} /> {row.rgb.hex}</td>
               <td>{row.rgb.oklch.l.toFixed(3)} / {row.rgb_delta.toFixed(3)}</td></tr>)}</tbody></table></div>
         </details>}

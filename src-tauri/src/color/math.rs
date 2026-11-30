@@ -157,15 +157,18 @@ impl Oklch {
     }
 
     pub fn rgb(self) -> Rgb {
+        self.rgb_with_gamut_mapping().0
+    }
+
+    pub fn rgb_with_gamut_mapping(self) -> (Rgb, bool) {
         let in_gamut = |values: [f64; 3]| {
             values
                 .into_iter()
                 .all(|value| (-1e-7..=1.000_000_1).contains(&value))
         };
         let original = self.linear(self.c);
-        let linear = if in_gamut(original) {
-            original
-        } else {
+        let gamut_mapped = !in_gamut(original);
+        let linear = if gamut_mapped {
             let (mut low, mut high) = (0.0, self.c);
             for _ in 0..22 {
                 let middle = (low + high) / 2.0;
@@ -176,8 +179,10 @@ impl Oklch {
                 }
             }
             self.linear(low)
+        } else {
+            original
         };
-        Rgb(linear.map(|value| {
+        let rgb = Rgb(linear.map(|value| {
             let value = value.clamp(0.0, 1.0);
             let encoded = if value <= 0.0031308 {
                 value * 12.92
@@ -185,7 +190,8 @@ impl Oklch {
                 1.055 * value.powf(1.0 / 2.4) - 0.055
             };
             (encoded * 255.0).round() as u8
-        }))
+        }));
+        (rgb, gamut_mapped)
     }
 }
 
